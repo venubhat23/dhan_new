@@ -36,6 +36,9 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
     pp = params.require(:product)
     attrs = pp.permit(:name, :description, :category_id, :price, :buying_price, :purchase_price, :b2b_price,
                       :low_stock_threshold, :status, :sku, :hsn_code, :unit_type, :gst_enabled, :gst_percentage, :barcode).to_h
+    # Empty text fields from the app arrive as "" — barcode has a unique index
+    # (two blanks collide → 500) and a blank SKU should be regenerated, so store nil.
+    %w[barcode sku].each { |k| attrs[k] = attrs[k].presence if attrs.key?(k) }
     ActiveRecord::Base.transaction do
       @product.update!(attrs) if attrs.any?
       Array(pp[:variants]).each do |v|
