@@ -1102,6 +1102,59 @@ Rails.application.routes.draw do
     end
   end
 
+  # Customer app on the SAME base URL as the admin/delivery app (/api/v1/app/...).
+  # These reuse the existing Api::V1::Mobile::* customer controllers; log in with
+  # POST /api/v1/app/auth/login (role 'customer' in the response) and send its token.
+  # The old /api/v1/mobile/... paths below keep working for older app builds.
+  scope 'api/v1/app', module: 'api/v1/mobile', as: 'api_v1_app_customer', defaults: { format: :json } do
+    post 'auth/register',        to: 'authentication#register'
+    post 'auth/forgot_password', to: 'authentication#forgot_password'
+
+    get  'ecommerce/categories',              to: 'ecommerce#categories'
+    get  'ecommerce/categories/:id',          to: 'ecommerce#category_details'
+    get  'ecommerce/categories/:id/products', to: 'ecommerce#category_products'
+    get  'ecommerce/products',                to: 'ecommerce#products'
+    get  'ecommerce/products/:id',            to: 'ecommerce#product_details'
+    get  'ecommerce/featured_products',       to: 'ecommerce#featured_products'
+    get  'ecommerce/search',                  to: 'ecommerce#search'
+    post 'ecommerce/products/:id/check_delivery', to: 'ecommerce#check_delivery'
+    post 'ecommerce/check_delivery',          to: 'ecommerce#check_delivery_by_pincode'
+    get  'ecommerce/filters',                 to: 'ecommerce#filters'
+    get  'ecommerce/banners',                 to: 'ecommerce#banners'
+
+    post 'ecommerce/bookings',                    to: 'ecommerce#create_booking'
+    get  'ecommerce/bookings',                    to: 'ecommerce#bookings'
+    get  'ecommerce/bookings/:id/payment_status', to: 'ecommerce#payment_status'
+    post 'ecommerce/checkout/cart_order',         to: 'ecommerce#cart_order'
+    post 'ecommerce/verify_payment',              to: 'ecommerce#verify_payment'
+    get  'ecommerce/orders',                      to: 'ecommerce#orders'
+    get  'ecommerce/orders/:id',                  to: 'ecommerce#order_details'
+
+    post 'ecommerce/subscriptions',            to: 'ecommerce#create_subscription'
+    get  'ecommerce/subscriptions',            to: 'ecommerce#subscriptions'
+    get  'ecommerce/subscriptions/:id',        to: 'ecommerce#subscription_details'
+    put  'ecommerce/subscriptions/:id/pause',  to: 'ecommerce#pause_subscription'
+    put  'ecommerce/subscriptions/:id/resume', to: 'ecommerce#resume_subscription'
+    put  'ecommerce/subscriptions/:id/cancel', to: 'ecommerce#cancel_subscription'
+
+    get  'ecommerce/delivery/check-pincode/:pincode', to: 'ecommerce#check_pincode'
+    post 'ecommerce/delivery/validate',               to: 'ecommerce#validate_delivery'
+    post 'ecommerce/delivery/charges',                to: 'ecommerce#delivery_charges'
+    post 'ecommerce/location/save',                   to: 'ecommerce#save_location'
+
+    get  'ecommerce/profile', to: 'ecommerce#customer_profile'
+    put  'ecommerce/profile', to: 'ecommerce#update_profile'
+
+    post 'settings/change_password', to: 'settings#change_password'
+    get  'settings/terms',           to: 'settings#terms_and_conditions'
+    post 'settings/helpdesk',        to: 'settings#helpdesk'
+
+    get  'banners',                to: 'banners#index'
+    get  'banners/locations',      to: 'banners#locations'
+    get  'banners/:id',            to: 'banners#show'
+    post 'banners/:id/track_click', to: 'banners#track_click'
+  end
+
   # Mobile API routes
   namespace :api do
     namespace :v1 do

@@ -83,6 +83,30 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
 
     Rails.logger.info "Processing password change for: #{user.class.name} ID: #{user.id}"
 
+    # Customers log in through their linked User (Devise) or their own
+    # password_digest — check the old password against either and set both,
+    # so the unified /api/v1/app/auth/login accepts only the new password.
+    if user.is_a?(Customer)
+      linked = user.linked_user
+      if old_password.present?
+        ok = linked&.valid_password?(old_password) ||
+             (user.password_digest.present? && user.authenticate(old_password).present?)
+        unless ok
+          return render json: { success: false, message: 'Current password is incorrect' }, status: :unprocessable_entity
+        end
+      end
+      ActiveRecord::Base.transaction do
+        user.update_columns(password_digest: BCrypt::Password.create(new_password), updated_at: Time.current)
+        if linked
+          linked.password = new_password
+          linked.password_confirmation = new_password
+          linked.plain_password = new_password if linked.respond_to?(:plain_password=)
+          linked.save!(validate: false)
+        end
+      end
+      return render json: { success: true, message: 'Password changed successfully' }, status: :ok
+    end
+
     # For users with has_secure_password (SubAgent) or Devise (User) models
     if (user.respond_to?(:authenticate) || user.respond_to?(:valid_password?)) && user.respond_to?(:password=)
       # Verify old password if provided

@@ -387,7 +387,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     per_page = [per_page, 50].min
 
     # Mobile API is only for customers
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     @bookings = customer.bookings.recent.includes(:booking_items => :product)
@@ -421,7 +421,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # GET /api/v1/mobile/ecommerce/orders
   def orders
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     page = params[:page]&.to_i || 1
@@ -457,7 +457,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # GET /api/v1/mobile/ecommerce/orders/:id
   def order_details
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     @order = customer.orders.includes(:order_items => :product).find(params[:id])
@@ -473,7 +473,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # GET /api/v1/mobile/ecommerce/profile
   def customer_profile
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     # Get statistics
@@ -535,7 +535,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     Rails.logger.info "Current user: #{@current_user.inspect}"
     Rails.logger.info "Params received: #{params.except(:controller, :action).inspect}"
 
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     Rails.logger.info "Customer found: #{customer.email}"
@@ -1240,7 +1240,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # POST /api/v1/mobile/ecommerce/location/save
   def save_location
-    customer = Customer.find_by(email: @current_user&.email) if @current_user
+    customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
     latitude = params[:latitude]

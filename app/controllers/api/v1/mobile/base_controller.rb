@@ -43,6 +43,13 @@ class Api::V1::Mobile::BaseController < ApplicationController
         @current_user = Customer.joins('INNER JOIN users ON users.email = customers.email')
                                 .where(users: { id: user_id })
                                 .take
+        # Customers without a real email (User has the <mobile>@no-email.invalid
+        # placeholder): the unified /api/v1/app/auth/login token carries the
+        # Customer id — accept it only if that customer's linked User is this user.
+        if @current_user.nil? && decoded_token['customer_id'].present?
+          candidate = Customer.find_by(id: decoded_token['customer_id'])
+          @current_user = candidate if candidate&.linked_user&.id == user_id
+        end
         if @current_user.nil?
           # Keep the original outcomes: unknown user -> RecordNotFound ('User not found'),
           # known user without a matching customer -> 'Customer account not found'.
