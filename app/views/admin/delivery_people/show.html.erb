@@ -284,6 +284,52 @@
       </div>
     </div>
 
+    <!-- App Login Credentials -->
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-transparent border-0 pb-0">
+        <div class="d-flex align-items-center">
+          <div class="bg-success bg-opacity-10 rounded p-2 me-3">
+            <i class="bi bi-key text-success"></i>
+          </div>
+          <h5 class="card-title mb-0">App Login</h5>
+        </div>
+      </div>
+      <div class="card-body pt-3">
+        <div class="mb-3">
+          <small class="text-muted d-block">Username (Mobile)</small>
+          <div class="d-flex align-items-center gap-2">
+            <code class="bg-light px-2 py-1 rounded text-dark fs-6"><%= @delivery_person.mobile %></code>
+            <button type="button" class="btn btn-sm btn-outline-secondary dp-copy" data-copy="<%= @delivery_person.mobile %>" title="Copy username">
+              <i class="bi bi-clipboard"></i>
+            </button>
+          </div>
+          <% if @delivery_person.email.present? %>
+            <small class="text-muted">or email: <%= @delivery_person.email %></small>
+          <% end %>
+        </div>
+        <div>
+          <small class="text-muted d-block">Password</small>
+          <% if @delivery_person.auto_generated_password.present? %>
+            <div class="d-flex align-items-center gap-2">
+              <code class="bg-light px-2 py-1 rounded text-primary fs-6" id="dp-password"
+                    data-password="<%= @delivery_person.auto_generated_password %>">••••••••</code>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="dp-password-toggle" title="Show / hide password">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary dp-copy" data-copy="<%= @delivery_person.auto_generated_password %>" title="Copy password">
+                <i class="bi bi-clipboard"></i>
+              </button>
+            </div>
+          <% else %>
+            <span class="text-muted small">
+              <i class="bi bi-exclamation-circle me-1"></i>Not stored.
+              <%= link_to "Set a new password", edit_admin_delivery_person_path(@delivery_person) %> to show it here.
+            </span>
+          <% end %>
+        </div>
+      </div>
+    </div>
+
     <!-- Employment Summary -->
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-header bg-transparent border-0 pb-0">
@@ -388,3 +434,24 @@
     </div>
   </div>
 </div>
+<script>
+  (function () {
+    var pw = document.getElementById('dp-password');
+    var toggle = document.getElementById('dp-password-toggle');
+    if (pw && toggle) {
+      toggle.addEventListener('click', function () {
+        var hidden = pw.textContent.indexOf('•') === 0;
+        pw.textContent = hidden ? pw.dataset.password : '••••••••';
+        toggle.innerHTML = hidden ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+      });
+    }
+    document.querySelectorAll('.dp-copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        navigator.clipboard.writeText(btn.dataset.copy).then(function () {
+          btn.innerHTML = '<i class="bi bi-check2"></i>';
+          setTimeout(function () { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1500);
+        });
+      });
+    });
+  })();
+</script>

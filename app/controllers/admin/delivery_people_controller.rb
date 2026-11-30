@@ -56,6 +56,8 @@ class Admin::DeliveryPeopleController < Admin::ApplicationController
 
   def create
     @delivery_person = DeliveryPerson.new(delivery_person_params)
+    # Keep a readable copy so the admin show page can display the app login.
+    @delivery_person.auto_generated_password = delivery_person_params[:password] if delivery_person_params[:password].present?
 
     begin
       ActiveRecord::Base.transaction do
@@ -77,8 +79,9 @@ class Admin::DeliveryPeopleController < Admin::ApplicationController
         )
 
         # Use the same password from delivery person
-        user.password = delivery_person_params[:password]
-        user.password_confirmation = delivery_person_params[:password_confirmation] || delivery_person_params[:password]
+        login_password = delivery_person_params[:password].presence || @delivery_person.auto_generated_password
+        user.password = login_password
+        user.password_confirmation = login_password
 
         user.save!
 
@@ -108,6 +111,14 @@ class Admin::DeliveryPeopleController < Admin::ApplicationController
       ActiveRecord::Base.transaction do
         # Update delivery person
         @delivery_person.update!(delivery_person_params.except(:password, :password_confirmation))
+
+        # New password: set it on the delivery person too (app login checks it
+        # first) and keep the readable copy shown on the admin page.
+        if delivery_person_params[:password].present?
+          @delivery_person.update!(password: delivery_person_params[:password],
+                                   password_confirmation: delivery_person_params[:password_confirmation].presence || delivery_person_params[:password],
+                                   auto_generated_password: delivery_person_params[:password])
+        end
 
         # Find and update associated User record
         user = User.find_by(email: @delivery_person.email, user_type: 'delivery_person')
