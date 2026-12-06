@@ -149,7 +149,7 @@ module Api::V1::App::Serializers
     phone = b.customer&.mobile.presence || b.customer_phone
     {
       send_invoice: wa_link(phone, booking_send_invoice_message(b, public_url)),
-      payment_thank_you: wa_link(phone, booking_payment_thanks_message(b, invoice: booking_invoice(b))),
+      payment_thank_you: wa_link(phone, booking_payment_thanks_message(b, invoice: booking_invoice(b), public_url: public_url)),
       payment_reminder: (b.payment_status_paid? ? nil : wa_link(phone, payment_reminder_message(b)))
     }
   end

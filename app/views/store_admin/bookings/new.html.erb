@@ -236,8 +236,8 @@
                     <% end %>
 
                     <% card_b2b = (product.has_multiple_quantities? && default_v) ? default_v.b2b_rate : product.b2b_rate(rounded_final) %>
-                    <small class="text-info fw-semibold d-block booking-b2b-rate" id="booking-b2b-rate-<%= product.id %>" style="<%= 'display:none;' unless card_b2b %>">
-                      B2B: ₹<span><%= card_b2b ? number_with_delimiter(card_b2b) : '' %></span>
+                    <small class="fw-semibold d-block booking-b2b-rate <%= card_b2b ? 'text-info' : 'text-muted' %>" id="booking-b2b-rate-<%= product.id %>">
+                      B2B: <span><%= card_b2b ? "₹#{number_with_delimiter(card_b2b)}" : 'Not set' %></span>
                     </small>
 
                     <% if product.gst_enabled && gst_rate > 0 %>
@@ -963,8 +963,9 @@ function bookingUpdateVariant(selectEl, productId) {
   const b2bRate = parseFloat(opt.dataset.b2bPrice) || 0;
   const b2bEl = document.getElementById(`booking-b2b-rate-${productId}`);
   if (b2bEl) {
-    b2bEl.style.display = b2bRate > 0 ? '' : 'none';
-    b2bEl.querySelector('span').textContent = b2bRate > 0 ? b2bRate.toLocaleString('en-IN') : '';
+    b2bEl.classList.toggle('text-info', b2bRate > 0);
+    b2bEl.classList.toggle('text-muted', !(b2bRate > 0));
+    b2bEl.querySelector('span').textContent = b2bRate > 0 ? '₹' + b2bRate.toLocaleString('en-IN') : 'Not set';
   }
 
   // Update price display

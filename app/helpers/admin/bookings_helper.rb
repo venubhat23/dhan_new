@@ -2,8 +2,8 @@ module Admin::BookingsHelper
   # wa.me link carrying a "payment received, thank you" note to the booking's
   # customer, or nil when there's no usable mobile number. Plain text on
   # purpose: emojis arrive garbled through wa.me (₹ is fine).
-  def booking_payment_thanks_whatsapp_url(booking, invoice: nil)
-    booking_whatsapp_url(booking, booking_payment_thanks_message(booking, invoice: invoice))
+  def booking_payment_thanks_whatsapp_url(booking, invoice: nil, public_url: nil)
+    booking_whatsapp_url(booking, booking_payment_thanks_message(booking, invoice: invoice, public_url: public_url))
   end
 
   # wa.me link with a gentle "payment pending" reminder (the "R" button next
@@ -59,7 +59,11 @@ module Admin::BookingsHelper
   # The one WhatsApp thank-you text used by every "Thanks" button. Wording as
   # requested by the client (based on their accounting app's "Payment-in" receipt).
   # A booking with nothing paid yet quotes its full amount as the booking total.
-  def booking_payment_thanks_message(booking, invoice: nil)
+  # Includes the public booking page link (/booking/:token) so a walk-in
+  # customer gets bill + payment acknowledgement in one message. public_url
+  # defaults to the current request's host; API callers pass it explicitly.
+  def booking_payment_thanks_message(booking, invoice: nil, public_url: nil)
+    public_url ||= booking_public_url(booking)
     invoice ||= Invoice.find_by(invoice_number: booking.invoice_number) if booking.invoice_number.present?
     total = (invoice&.total_amount || booking.total_amount).to_f
     paid = booking.payment_status_paid? ? total : invoice&.paid_amount.to_f
@@ -74,7 +78,13 @@ module Admin::BookingsHelper
       booked_on = (booking.booking_date || booking.created_at || Time.current).in_time_zone.strftime('%d-%b-%Y')
       headline = "Booking(number: #{booking.booking_number}) of Rs. #{format('%.2f', total)} has been received from you on #{booked_on}"
     end
-    payment_thanks_text(name, headline, due: total - paid)
+    payment_thanks_text(name, headline, due: total - paid, public_url: public_url)
+  end
+
+  def booking_public_url(booking)
+    return nil unless respond_to?(:request) && request
+    booking.ensure_share_token!
+    booking.share_token.present? ? "#{request.base_url}/booking/#{booking.share_token}" : nil
   end
 
   # "Send Invoice" text: points the customer at the booking's public bill page
@@ -89,9 +99,10 @@ module Admin::BookingsHelper
      'Dhanvantari Naturals'].join("\n")
   end
 
-  def payment_thanks_text(name, headline, due: 0)
+  def payment_thanks_text(name, headline, due: 0, public_url: nil)
     lines = ["Dear #{name},", '', headline]
     lines << "Balance due: Rs. #{format('%.2f', due.round(2))}" if due.round(2) > 0
+    lines += ['', "View your booking: #{public_url}"] if public_url.present?
     lines += ['', 'Thank you for your business. We appreciate your trust in us!', '', 'Dhanvantari Naturals']
     lines.join("\n")
   end

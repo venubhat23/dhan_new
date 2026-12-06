@@ -215,7 +215,7 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
       links: booking_whatsapp_links(@booking, public_url),
       messages: {
         send_invoice: booking_send_invoice_message(@booking, public_url),
-        payment_thank_you: booking_payment_thanks_message(@booking, invoice: inv),
+        payment_thank_you: booking_payment_thanks_message(@booking, invoice: inv, public_url: public_url),
         payment_reminder: (@booking.payment_status_paid? ? nil : payment_reminder_message(@booking))
       }
     })
