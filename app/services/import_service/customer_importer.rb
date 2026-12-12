@@ -295,7 +295,7 @@ module ImportService
     # Every imported customer gets the same default login password, matching the
     # admin "create customer" flow (Admin::CustomersController::DEFAULT_CUSTOMER_PASSWORD).
     # It is stored in auto_generated_password so the admin UI can display/copy it.
-    DEFAULT_CUSTOMER_PASSWORD = "dhanvantari@123"
+    DEFAULT_CUSTOMER_PASSWORD = Customer::DEFAULT_LOGIN_PASSWORD
 
     def generate_password(_first_name = nil)
       DEFAULT_CUSTOMER_PASSWORD

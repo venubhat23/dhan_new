@@ -400,7 +400,15 @@
                 <td class="align-middle">
                   <div class="d-flex align-items-center">
                     <div>
-                      <h6 class="mb-0">#<%= booking.booking_number %></h6>
+                      <h6 class="mb-0 d-flex align-items-center gap-1">
+                        #<%= booking.booking_number %>
+                        <% if (delivery_reminder_url = booking_delivery_reminder_whatsapp_url(booking)) %>
+                          <a href="<%= delivery_reminder_url %>" target="_blank" rel="noopener"
+                             class="btn btn-sm py-0 px-1 fw-bold lh-sm"
+                             style="background:#25D366;border-color:#25D366;color:#fff;font-size:0.7rem;"
+                             title="Send delivery reminder (delivery tomorrow) on WhatsApp">R</a>
+                        <% end %>
+                      </h6>
                       <small class="text-muted"><%= booking.created_at.strftime("%d %b %Y") if booking.created_at %></small>
                       <% if booking.user&.franchise? %>
                         <div class="mt-1">
@@ -502,12 +510,20 @@
                     <% if booking.payment_method.present? %>
                       <small class="text-muted ms-1">(<%= booking.payment_method_display %>)</small>
                     <% end %>
-                    <% if booking.payment_status_paid? && (thanks_url = booking_payment_thanks_whatsapp_url(booking)) %>
+                    <% if (booking.payment_status_paid? || booking.payment_status_partially_paid?) && (thanks_url = booking_payment_thanks_whatsapp_url(booking)) %>
                       <a href="<%= thanks_url %>" target="_blank" rel="noopener"
                          class="btn btn-sm py-0 px-2 mt-1 d-inline-flex align-items-center"
                            style="background:#25D366;border-color:#25D366;color:#fff;font-weight:600;"
                          title="Acknowledge payment and send a thank-you note on WhatsApp">
                         <i class="bi bi-whatsapp me-1"></i><small>Payment Thank You</small>
+                      </a>
+                    <% end %>
+                    <% if (booking.payment_status_unpaid? || booking.payment_status_partially_paid?) && (reminder_url = booking_payment_reminder_whatsapp_url(booking)) %>
+                      <a href="<%= reminder_url %>" target="_blank" rel="noopener"
+                         class="btn btn-sm py-0 px-2 mt-1 d-inline-flex align-items-center"
+                         style="background:#25D366;border-color:#25D366;color:#fff;font-weight:600;"
+                         title="Send payment reminder on WhatsApp">
+                        <i class="bi bi-whatsapp me-1"></i><small>Payment Reminder</small>
                       </a>
                     <% end %>
                   </div>

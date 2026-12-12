@@ -150,22 +150,14 @@ module Api::V1::App::Serializers
     {
       send_invoice: wa_link(phone, booking_send_invoice_message(b, public_url)),
       payment_thank_you: wa_link(phone, booking_payment_thanks_message(b, invoice: booking_invoice(b), public_url: public_url)),
-      payment_reminder: (b.payment_status_paid? ? nil : wa_link(phone, payment_reminder_message(b)))
+      payment_reminder: (b.payment_status_paid? ? nil : wa_link(phone, payment_reminder_message(b))),
+      delivery_reminder: wa_link(phone, booking_delivery_reminder_message(b))
     }
   end
 
+  # Same client-supplied wording as the web "R" (payment reminder) button.
   def payment_reminder_message(b)
-    paid = booking_paid_amount(b)
-    due = (b.total_amount.to_f - paid).round(2)
-    name = b.customer&.display_name || b.customer_name.presence || 'Customer'
-    date = (b.booking_date || b.created_at || Time.current).in_time_zone.strftime('%d-%b-%Y')
-    ref = b.invoice_number.presence || b.booking_number
-    lines = ["Dear #{name},", '',
-             "This is a gentle reminder that a payment of Rs. #{format('%.2f', due)} is pending for #{b.invoice_number.present? ? 'Invoice' : 'Booking'} #{ref} dated #{date}."]
-    lines << "Total: Rs. #{format('%.2f', b.total_amount.to_f)}, Paid: Rs. #{format('%.2f', paid)}" if paid.positive?
-    lines += ['', 'Kindly clear the balance at your earliest convenience. Please ignore if already paid.', '',
-              'Thank you,', 'Dhanvantari Naturals']
-    lines.join("\n")
+    booking_payment_reminder_message(b, invoice: booking_invoice(b))
   end
 
   # ---- vendors -------------------------------------------------------------

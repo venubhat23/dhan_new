@@ -148,8 +148,8 @@ class Api::V1::Mobile::AgentController < Api::V1::Mobile::BaseController
     # Auto-generate password if not provided
     auto_generated_password = false
     if customer_params[:password].blank? && customer_params[:password_confirmation].blank?
-      # Auto-generate a secure password
-      generated_password = generate_secure_password
+      # No password typed: use the default customer password
+      generated_password = Customer::DEFAULT_LOGIN_PASSWORD
       customer_params[:password] = generated_password
       customer_params[:password_confirmation] = generated_password
       auto_generated_password = true
@@ -324,7 +324,7 @@ class Api::V1::Mobile::AgentController < Api::V1::Mobile::BaseController
         response_data[:password_info] = {
           auto_generated: true,
           password: customer_params[:password],
-          message: 'Password was auto-generated since none was provided'
+          message: 'No password was provided, so the default password was set'
         }
       else
         response_data[:password_info] = {
@@ -2357,6 +2357,12 @@ class Api::V1::Mobile::AgentController < Api::V1::Mobile::BaseController
 
   def create_user_for_customer(customer, password)
     begin
+      # Customer#after_create_commit usually made the login already
+      if (existing = customer.linked_user)
+        return { created: true, user_id: existing.id, email: customer.real_email? ? existing.email : nil,
+                 login_identifier: customer.login_identifier,
+                 message: "User account created. Customer can now login with #{customer.real_email? ? 'email' : 'mobile number'} and password." }
+      end
       # Get customer role
       customer_role = Role.find_by(name: 'customer')
 

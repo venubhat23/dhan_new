@@ -303,12 +303,13 @@ class Admin::MobileUiController < ActionController::Base
     @customer.email      = params[:customer][:email].to_s.strip.presence
     @customer.notes      = params[:customer][:notes].to_s.strip.presence
 
-    mobile_digits       = @customer.mobile.gsub(/\D/, '')
-    generated_password  = "#{mobile_digits[0..3]}@123"
+    generated_password  = Customer.login_password_for(params[:customer][:password])
     @customer.password              = generated_password
     @customer.password_confirmation = generated_password
+    @customer.auto_generated_password = generated_password
 
     if @customer.save
+      @customer.ensure_login_user!(generated_password)
       redirect_to admin_mobile_ui_new_booking_path(customer_id: @customer.id),
                   notice: "Customer created! Now add products and complete the booking."
     else

@@ -103,8 +103,8 @@
             <% end %>
             <div class="form-text" id="passwordPreviewText">
               <i class="bi bi-key me-1 text-warning"></i>
-              Mobile login password will be auto-set to: <strong id="passwordPreview">XXXX@123</strong>
-              <span class="text-muted">(first 4 digits of mobile + @123)</span>
+              Mobile login password will be auto-set to: <strong id="passwordPreview"><%= Customer::DEFAULT_LOGIN_PASSWORD %></strong>
+              <span class="text-muted">(default password)</span>
             </div>
           </div>
 
@@ -208,8 +208,6 @@
 
   quickMobileInput.addEventListener('input', function() {
     const digits = this.value.replace(/\D/g, '');
-    const preview = digits.length >= 4 ? digits.substring(0, 4) + '@123' : 'XXXX@123';
-    document.getElementById('passwordPreview').textContent = preview;
 
     hideExistingCustomerMatch();
     clearTimeout(mobileCheckTimeout);

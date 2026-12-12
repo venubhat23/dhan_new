@@ -52,6 +52,12 @@ has_many :pending_amounts, dependent: :destroy
   # Store password in password_digest if column exists, otherwise in auto_generated_password
   before_save :handle_password_storage, if: :password_required?
 
+  # Every new customer gets a password + login (user request 2026-12-06): the one
+  # typed in if there is one, else DEFAULT_LOGIN_PASSWORD ("dhan@123"). Runs for
+  # every create path (admin, store admin, apps, API, imports, bookings).
+  before_validation :apply_default_login_password, on: :create
+  after_create_commit :create_login_user_after_create
+
   def password_required?
     password.present?
   end
@@ -167,10 +173,53 @@ has_many :pending_amounts, dependent: :destroy
   end
 
 
+  # Password every new customer gets when none was typed in (user-set 2026-12-06).
+  DEFAULT_LOGIN_PASSWORD = 'dhan@123'.freeze
+
+  # The password typed on a create form/API, else the default.
+  def self.login_password_for(input)
+    input.to_s.strip.presence || DEFAULT_LOGIN_PASSWORD
+  end
+
+  # Make sure this customer can log in to the apps: create the linked User
+  # (mobile login, placeholder email when there's no real one) if it's missing.
+  # Password = the one given, else the one just set on this record, else
+  # DEFAULT_LOGIN_PASSWORD. An existing User's password is never changed.
+  # Also sets the customer's own password_digest / auto_generated_password to the
+  # same password so the web login and the admin page agree. Returns the User or nil.
+  def ensure_login_user!(given_password = nil)
+    remove_instance_variable(:@linked_user) if defined?(@linked_user) # fresh lookup
+    return linked_user if linked_user
+
+    pwd = given_password.to_s.strip.presence || password.presence || DEFAULT_LOGIN_PASSWORD
+    login_email = real_email? ? email : placeholder_email
+    return nil if login_email.blank? || mobile.blank?
+    return nil if User.exists?(email: login_email) || User.exists?(mobile: mobile)
+
+    names = full_name.to_s.split(' ')
+    user = User.create!(
+      first_name: names.first.presence || 'Customer', last_name: names[1..].to_a.join(' ').presence || 'User',
+      email: login_email, mobile: mobile, password: pwd, password_confirmation: pwd,
+      user_type: 'customer', address: address, city: 'Unknown', state: 'Unknown', pincode: '000000',
+      country: 'India', status: true, is_active: true, is_verified: false
+    )
+
+    # The new login's password is now this customer's password everywhere
+    # (web login + the password shown on the admin page).
+    attrs = {}
+    attrs[:auto_generated_password] = pwd if has_attribute?(:auto_generated_password) && auto_generated_password != pwd
+    attrs[:password_digest] = BCrypt::Password.create(pwd) if has_attribute?(:password_digest) && !(password_digest.present? && authenticate(pwd))
+    update_columns(attrs) if attrs.any?
+    @linked_user = user
+  rescue ActiveRecord::RecordInvalid => e
+    Rails.logger.warn "Customer #{id}: login account not created: #{e.message}"
+    nil
+  end
+
   # Customer for a booking entered with only a typed name/phone: reuse the
   # customer with that mobile, otherwise create one so they show up in the
-  # customers list. Same default password scheme as the mobile-UI quick add
-  # ("<first 4 digits>@123"). Returns nil if no valid customer can be made.
+  # customers list, with a login on DEFAULT_LOGIN_PASSWORD.
+  # Returns nil if no valid customer can be made.
   def self.find_or_create_from_booking_contact(name:, phone:, email: nil)
     mobile = new.send(:normalize_indian_mobile, phone.to_s.strip)
     return nil if mobile.blank?
@@ -181,10 +230,13 @@ has_many :pending_amounts, dependent: :destroy
     email = email.to_s.strip.downcase.presence
     email = nil if email && (!email.match?(URI::MailTo::EMAIL_REGEXP) || exists?(email: email))
 
-    password = "#{mobile.gsub(/\D/, '')[0..3]}@123"
+    password = DEFAULT_LOGIN_PASSWORD
     customer = new(full_name: name.to_s.strip.presence || mobile, mobile: mobile, email: email,
                    password: password, password_confirmation: password)
-    return customer if customer.save
+    if customer.save
+      customer.ensure_login_user!(password)
+      return customer
+    end
 
     Rails.logger.warn "Could not auto-create customer for booking contact #{mobile}: #{customer.errors.full_messages.join(', ')}"
     nil
@@ -273,6 +325,20 @@ has_many :pending_amounts, dependent: :destroy
   end
 
   private
+
+  def apply_default_login_password
+    if password.blank? && password_digest.blank?
+      self.password = DEFAULT_LOGIN_PASSWORD
+      self.password_confirmation = DEFAULT_LOGIN_PASSWORD
+    end
+    self.auto_generated_password = password if password.present? && auto_generated_password.blank?
+  end
+
+  def create_login_user_after_create
+    ensure_login_user!
+  rescue => e
+    Rails.logger.warn "Customer #{id}: login account not created after create: #{e.message}"
+  end
 
   def handle_password_storage
     if respond_to?(:password_digest)

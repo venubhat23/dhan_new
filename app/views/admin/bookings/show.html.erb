@@ -63,6 +63,29 @@
         <i class="bi bi-send me-1"></i>
         Send Invoice
       </a>
+      <% if (@booking.payment_status_unpaid? || @booking.payment_status_partially_paid?) && (pr_url = booking_payment_reminder_whatsapp_url(@booking)) %>
+        <a href="<%= pr_url %>" target="_blank" rel="noopener" class="btn btn-success"
+           style="background:#f57c00;border-color:#f57c00;"
+           title="Send payment reminder on WhatsApp">
+          <i class="bi bi-whatsapp me-1"></i>
+          Payment Reminder
+        </a>
+      <% end %>
+      <% if (dr_url = booking_delivery_reminder_whatsapp_url(@booking)) %>
+        <a href="<%= dr_url %>" target="_blank" rel="noopener" class="btn btn-success"
+           style="background:#1565c0;border-color:#1565c0;"
+           title="Send delivery reminder (delivery tomorrow) on WhatsApp">
+          <i class="bi bi-truck me-1"></i>
+          Delivery Reminder
+        </a>
+      <% end %>
+      <% if (@booking.payment_status_paid? || @booking.payment_status_partially_paid?) && (ty_url = booking_payment_thanks_whatsapp_url(@booking, public_url: public_url)) %>
+        <a href="<%= ty_url %>" target="_blank" rel="noopener" class="btn btn-success"
+           title="Acknowledge payment and send a thank-you note on WhatsApp">
+          <i class="bi bi-whatsapp me-1"></i>
+          Thank You
+        </a>
+      <% end %>
       <% if @booking.payment_status_paid? && bi&.share_token.present? %>
         <%
           inv_url     = "#{request.base_url}/invoice/#{bi.share_token}"
@@ -200,6 +223,22 @@
           <div class="col-md-6">
             <strong class="text-muted d-block mb-1">Delivery Date</strong>
             <%= render 'admin/bookings/delivery_date_button', booking: @booking %>
+          </div>
+          <div class="col-md-6">
+            <strong class="text-muted d-block mb-1">Delivery Person</strong>
+            <%= form_with url: assign_delivery_person_admin_booking_path(@booking), method: :patch, local: true,
+                          data: { turbo: false }, class: "d-flex gap-2 align-items-center" do %>
+              <select name="delivery_person_id" class="form-select form-select-sm" style="max-width:260px;"
+                      onchange="this.form.querySelector('button').classList.remove('d-none')">
+                <option value="">— Not assigned —</option>
+                <% DeliveryPerson.active.or(DeliveryPerson.where(id: @booking.delivery_person_id)).order(:first_name, :last_name).each do |dp| %>
+                  <option value="<%= dp.id %>" <%= 'selected' if dp.id == @booking.delivery_person_id %>>
+                    <%= dp.full_name %><%= " (#{dp.mobile})" if dp.mobile.present? %>
+                  </option>
+                <% end %>
+              </select>
+              <button type="submit" class="btn btn-sm btn-primary d-none">Save</button>
+            <% end %>
           </div>
           <div class="col-md-6">
             <strong class="text-muted d-block">Payment Method</strong>

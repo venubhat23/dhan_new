@@ -40,7 +40,10 @@ class StoreAdmin::CustomersController < StoreAdmin::ApplicationController
 
   def create
     @customer = Customer.new(customer_params)
+    login_password = Customer.login_password_for(params.dig(:customer, :password))
+    @customer.auto_generated_password = login_password if @customer.auto_generated_password.blank?
     if @customer.save
+      @customer.ensure_login_user!(login_password)
       redirect_to store_admin_customer_path(@customer), notice: 'Customer created successfully.'
     else
       render :new, status: :unprocessable_entity
@@ -140,27 +143,13 @@ class StoreAdmin::CustomersController < StoreAdmin::ApplicationController
       email:     params[:customer][:email].to_s.strip.presence,
       notes:     params[:customer][:notes].to_s.strip.presence
     )
-    mobile_digits = @customer.mobile.gsub(/\D/, '')
-    generated_password = "#{mobile_digits[0..3]}@123"
+    generated_password = Customer.login_password_for(params[:customer][:password])
     @customer.password = generated_password
     @customer.password_confirmation = generated_password
     @customer.auto_generated_password = generated_password if @customer.respond_to?(:auto_generated_password)
 
     if @customer.save
-      begin
-        login_email = @customer.respond_to?(:real_email?) && @customer.real_email? ? @customer.email : @customer.try(:placeholder_email)
-        if login_email.present?
-          User.create!(
-            first_name: extract_first_name(@customer.full_name), last_name: extract_last_name(@customer.full_name),
-            email: login_email, mobile: @customer.mobile,
-            password: generated_password, password_confirmation: generated_password,
-            user_type: 'customer', city: 'Unknown', state: 'Unknown', pincode: '000000',
-            country: 'India', status: true, is_active: true, is_verified: false
-          )
-        end
-      rescue => e
-        Rails.logger.warn "Could not create user account for quick customer: #{e.message}"
-      end
+      @customer.ensure_login_user!(generated_password)
       redirect_to new_store_admin_booking_path(customer_id: @customer.id),
                   notice: "Customer created! Mobile login password: #{generated_password}. Now complete the booking."
     else

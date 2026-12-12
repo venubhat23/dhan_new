@@ -40,10 +40,12 @@ class Api::V1::App::CustomersController < Api::V1::App::BaseController
     end
 
     customer = Customer.new(cp)
-    pwd = "#{digits.first(4)}@123"
+    pwd = Customer.login_password_for(params.dig(:customer, :password))
     customer.password = pwd
     customer.password_confirmation = pwd
+    customer.auto_generated_password = pwd
     customer.save!
+    customer.ensure_login_user!(pwd)
     render_success(customer_json(customer, full: true), message: 'Customer created', status: :created)
   end
 

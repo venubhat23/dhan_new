@@ -669,8 +669,19 @@
       wa_cname  = @invoice.customer_display_name
       wa_amount = number_with_precision(@invoice.total_amount.to_f, precision: 2, delimiter: ',')
       wa_idate  = @invoice.invoice_date&.strftime('%d %b %Y')
-      wa_invoice_link = "\n📋 View your invoice: #{public_invoice_by_token_url(token: @invoice.share_token)}"
-      wa_thank_msg = "Dear #{wa_cname},\n\nThank you for your order with Dhanvantari Naturals! 🌿\n\nInvoice #: #{@invoice.invoice_number}\nDate: #{wa_idate}\nAmount: ₹#{wa_amount}#{wa_invoice_link}\n\nWe appreciate your trust in us!\n\nDhanvantari Naturals"
+      wa_inv_url     = public_invoice_by_token_url(token: @invoice.share_token)
+      wa_inv_pdf_url = public_invoice_by_token_url(token: @invoice.share_token, format: :pdf)
+      # Same WhatsApp messages as the admin invoice / booking pages.
+      wa_booking = Booking.find_by(invoice_number: @invoice.invoice_number) if @invoice.invoice_number.present?
+      wa_send_msg = if wa_booking
+        wa_booking.ensure_share_token!
+        booking_send_invoice_message(wa_booking, public_booking_summary_url(token: wa_booking.share_token))
+      else
+        ["Dear #{wa_cname},", '', 'Thank you for your purchase with Dhanvantari Naturals!', '',
+         "Invoice #: #{@invoice.invoice_number}", "Date: #{wa_idate}", "Amount: ₹#{wa_amount}", '',
+         "View your invoice: #{wa_inv_url}", "Download Invoice PDF: #{wa_inv_pdf_url}", '',
+         'We appreciate your trust in us!', '', 'Dhanvantari Naturals'].join("\n")
+      end
     %>
     <div class="invoice-action-bar">
       <%= link_to (local_assigns[:mobile_ui] ? store_admin_bookings_path : store_admin_invoices_path), class: "back-button" do %>
@@ -680,11 +691,25 @@
       <a href="<%= public_invoice_by_token_url(token: @invoice.share_token, format: :pdf) %>"
          class="back-button" style="background-color:#dc3545;" data-turbo="false">&#128196; Download PDF</a>
       <% if wa_phone.length >= 10 %>
-        <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_thank_msg) %>"
+        <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_send_msg) %>"
            target="_blank" class="whatsapp-thanks-button"
-           title="Send Thank You on WhatsApp">
-          <span aria-hidden="true">&#9993;</span> Thank You
+           style="background-color:#00897b;"
+           title="Send Invoice on WhatsApp">
+          <span aria-hidden="true">&#9993;</span> Send Invoice
         </a>
+        <% if wa_booking && !@invoice.fully_paid? && (wa_rem_url = booking_payment_reminder_whatsapp_url(wa_booking, invoice: @invoice)) %>
+          <a href="<%= wa_rem_url %>" target="_blank" class="whatsapp-thanks-button"
+             style="background-color:#f57c00;"
+             title="Send payment reminder on WhatsApp">
+            <span aria-hidden="true">&#9993;</span> Payment Reminder
+          </a>
+        <% end %>
+        <% if wa_booking && (@invoice.fully_paid? || @invoice.paid_amount.to_f > 0) && (wa_ty_url = booking_payment_thanks_whatsapp_url(wa_booking, invoice: @invoice)) %>
+          <a href="<%= wa_ty_url %>" target="_blank" class="whatsapp-thanks-button"
+             title="Acknowledge payment and send a thank-you note on WhatsApp">
+            <span aria-hidden="true">&#9993;</span> Thank You
+          </a>
+        <% end %>
       <% end %>
     </div>
 

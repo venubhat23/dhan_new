@@ -309,6 +309,7 @@ class Admin::LeadsController < Admin::ApplicationController
 
       # Create customer from lead data
       customer = Customer.create!(customer_attrs)
+      customer.ensure_login_user!
 
       # Debug: Log the created customer attributes with all individual fields
       Rails.logger.info "Created customer #{customer.id} with attributes:"

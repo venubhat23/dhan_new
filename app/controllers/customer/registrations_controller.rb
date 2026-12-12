@@ -17,6 +17,7 @@ class Customer::RegistrationsController < Customer::BaseController
     @customer.password_confirmation = params[:customer][:password_confirmation]
 
     if @customer.save
+      @customer.ensure_login_user!(params[:customer][:password])
       sign_in_customer(@customer)
       redirect_to customer_dashboard_path, notice: 'Account created successfully! Welcome!'
     else

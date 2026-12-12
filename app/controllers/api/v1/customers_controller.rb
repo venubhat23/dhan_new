@@ -47,6 +47,7 @@ class Api::V1::CustomersController < Api::V1::ApplicationController
     @customer = Customer.new(customer_params)
 
     if @customer.save
+      @customer.ensure_login_user!(params.dig(:customer, :password))
       render_success(
         {
           customer: customer_details(@customer),

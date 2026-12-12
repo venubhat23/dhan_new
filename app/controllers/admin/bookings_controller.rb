@@ -1,6 +1,6 @@
 class Admin::BookingsController < Admin::ApplicationController
   before_action :authenticate_user!
-  before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_paid, :partial_payment, :manage_stage, :update_stage, :update_delivery_charge, :update_delivery_date]
+  before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_paid, :partial_payment, :manage_stage, :update_stage, :update_delivery_charge, :update_delivery_date, :assign_delivery_person]
 
   LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort].freeze
   INITIAL_PICKER_LIMIT = 40
@@ -44,7 +44,7 @@ class Admin::BookingsController < Admin::ApplicationController
     @bookings = @bookings.where(is_b2b: true)                      if params[:b2b] == '1'
     @bookings = @bookings.where(booked_by: params[:booked_by])     if params[:booked_by].present? && params[:booked_by].strip != ''
     @bookings = @bookings.where(payment_status: params[:payment_status]) if params[:payment_status].present? && params[:payment_status].strip != ''
-    @bookings = @bookings.where.not(status: %w[delivered completed cancelled returned refund]) if params[:delivery_pending] == '1'
+    @bookings = @bookings.where(status: Booking::PENDING_ORDER_STATUSES) if params[:delivery_pending] == '1'
 
     # FP = paid bookings sink to the bottom (unpaid first); FUP = unpaid sink
     # (paid first). Within each group the usual newest-first order is kept.
@@ -698,6 +698,19 @@ class Admin::BookingsController < Admin::ApplicationController
                    expected_delivery_time: delivery_time }
   rescue Date::Error
     render json: { success: false, error: 'Please enter a valid date' }, status: :unprocessable_entity
+  end
+
+  # Assign (or clear, blank value) the delivery person from the booking page.
+  # The delivery app lists bookings by delivery_person_id; the name/contact
+  # strings are kept in step for older screens that print them.
+  def assign_delivery_person
+    dp = params[:delivery_person_id].present? ? DeliveryPerson.find(params[:delivery_person_id]) : nil
+    @booking.update_columns(delivery_person_id: dp&.id, delivery_person: dp&.full_name,
+                            delivery_contact: dp&.mobile, updated_at: Time.current)
+    notice = dp ? "Delivery person #{dp.full_name} assigned." : 'Delivery person removed.'
+    redirect_to admin_booking_path(@booking), notice: notice
+  rescue ActiveRecord::RecordNotFound
+    redirect_to admin_booking_path(@booking), alert: 'Delivery person not found.'
   end
 
   def stage_transition

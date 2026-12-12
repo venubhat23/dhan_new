@@ -37,12 +37,17 @@ module Admin::BookingsHelper
     booking_whatsapp_url(booking, booking_delivery_reminder_message(booking))
   end
 
-  # Wording as supplied by the client.
+  # Wording as supplied by the client, plus order number / delivery date (and
+  # time slot when set). No emoji: they arrive garbled through wa.me.
   def booking_delivery_reminder_message(booking)
     name = booking.customer&.display_name || booking.customer_name.presence || 'Customer'
+    date = (booking.expected_delivery_date || Date.tomorrow).strftime('%d-%b-%Y')
+    slot = booking.expected_delivery_time.presence
     ["Dear #{name},", '',
-     'Greetings from Dhanvantari Naturals! 🌿', '',
+     'Greetings from Dhanvantari Naturals!', '',
      'This is a reminder that your order is scheduled for delivery tomorrow.', '',
+     "Order number: #{booking.booking_number}",
+     "Delivery date: #{date}#{" (around #{slot})" if slot}", '',
      'Kindly ensure that someone is available to receive the order.', '',
      'Thank you for shopping with us!', '',
      'Warm regards,', 'Dhanvantari Naturals'].join("\n")

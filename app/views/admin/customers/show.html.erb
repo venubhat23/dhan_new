@@ -133,11 +133,11 @@
                 <% if @customer.auto_generated_password.present? %>
                   <%= @customer.auto_generated_password %>
                 <% else %>
-                  <span class="font-monospace">dhanvantari@123</span>
+                  <span class="font-monospace"><%= Customer::DEFAULT_LOGIN_PASSWORD %></span>
                   <small class="text-muted">(default &ndash; unless the customer has changed it)</small>
                 <% end %>
               </span>
-              <button class="btn btn-sm btn-outline-secondary" onclick="copyToClipboard('<%= @customer.auto_generated_password.presence || 'dhanvantari@123' %>')">
+              <button class="btn btn-sm btn-outline-secondary" onclick="copyToClipboard('<%= @customer.auto_generated_password.presence || Customer::DEFAULT_LOGIN_PASSWORD %>')">
                 <i class="bi bi-copy"></i>
               </button>
             </div>

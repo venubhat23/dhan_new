@@ -74,7 +74,7 @@ class CustomerBookingReport
           else
             ''
           end
-        s = s.left_joins(:customer).where("bookings.delivery_address ILIKE :q#{area_sql}", q: q)
+        s = s.left_joins(:customer).where("bookings.delivery_address ILIKE :q OR customers.address ILIKE :q#{area_sql}", q: q)
       end
       if filters[:product_id].present?
         s = s.where(id: BookingItem.where(product_id: filters[:product_id]).select(:booking_id))
@@ -183,9 +183,13 @@ class CustomerBookingReport
   def customer_phone(b) = b.customer_phone.presence || b.customer&.mobile
   def booking_date(b) = b.booking_date || b.created_at
 
+  # Customer's Billing Address (customers.address, "Billing Address" on the
+  # customer form), read live from the customer record on every request so an
+  # edit shows up immediately. The booking's own typed address is only a
+  # fallback for walk-ins / customers with no billing address saved.
   def address_for(b)
     c = customer_for(b)
-    b.delivery_address.presence || c&.try(:shipping_address).presence || c&.try(:address).presence
+    c&.try(:address).to_s.strip.presence || b.delivery_address.presence || c&.try(:shipping_address).presence
   end
 
   # Customer's "Area" (customers.landmark, labelled Area on the customer form).

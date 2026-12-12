@@ -279,6 +279,7 @@ Rails.application.routes.draw do
         patch :update_stage
         patch :update_delivery_charge
         patch :update_delivery_date
+        patch :assign_delivery_person
       end
       collection do
         get :search_products

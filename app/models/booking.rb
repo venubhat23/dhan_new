@@ -27,12 +27,12 @@ class Booking < ApplicationRecord
 
   # Delivery stages — the only booking statuses (DB, admin, store admin, mobile
   # UI, API). Order = display order (user-specified 2026-11-03: Delivery
-  # Pending, Delivered, Shop Pickup, Rescheduled, Reconfirm order, then the rest).
+  # Pending, Delivered, Shop Pickup, Reconfirm order, then the rest; Rescheduled
+  # removed 2026-12-06).
   enum :status, {
     ordered_and_delivery_pending: 'ordered_and_delivery_pending',
     delivered: 'delivered',
     shop_pickup: 'shop_pickup',
-    rescheduled: 'rescheduled',
     reconfirm_order: 'reconfirm_order',
     packed: 'packed',
     shipped: 'shipped',
@@ -46,7 +46,6 @@ class Booking < ApplicationRecord
     'ordered_and_delivery_pending' => 'Delivery Pending',
     'delivered'       => 'Delivered',
     'shop_pickup'     => 'Shop Pickup',
-    'rescheduled'     => 'Rescheduled',
     'reconfirm_order' => 'Reconfirm order',
     'packed'          => 'Packed',
     'shipped'         => 'Shipped',
@@ -63,10 +62,15 @@ class Booking < ApplicationRecord
     'confirmed'        => 'ordered_and_delivery_pending',
     'processing'       => 'ordered_and_delivery_pending',
     'out_for_delivery' => 'shipped',
-    'completed'        => 'delivered'
+    'completed'        => 'delivered',
+    'rescheduled'      => 'ordered_and_delivery_pending'
   }.freeze
 
   DEFAULT_STATUS = 'ordered_and_delivery_pending'.freeze
+
+  # "Pending Orders" (dashboard cards + ?delivery_pending=1 list): only the
+  # Delivery Pending stage (user asked 2026-12-06 that pending mean only that).
+  PENDING_ORDER_STATUSES = %w[ordered_and_delivery_pending].freeze
 
   # Forward path shown as the progress bar on booking lists.
   PROGRESS_STAGES = %w[ordered_and_delivery_pending packed shipped delivered].freeze
@@ -369,7 +373,7 @@ class Booking < ApplicationRecord
   scope :today, -> { where(created_at: Date.current.all_day) }
   scope :active, -> { where.not(status: [:cancelled, :returned, :refund]) }
   scope :completed_orders, -> { where(status: :delivered) }
-  scope :pending_orders, -> { where(status: [:ordered_and_delivery_pending, :rescheduled, :reconfirm_order]) }
+  scope :pending_orders, -> { where(status: [:ordered_and_delivery_pending, :reconfirm_order]) }
   scope :in_progress, -> { where(status: [:packed, :shipped]) }
 
   def generate_booking_number
@@ -518,7 +522,7 @@ class Booking < ApplicationRecord
 
   # Status management methods
   def can_cancel?
-    %w[ordered_and_delivery_pending rescheduled reconfirm_order packed shop_pickup].include?(status)
+    %w[ordered_and_delivery_pending reconfirm_order packed shop_pickup].include?(status)
   end
 
   def can_return?
@@ -528,7 +532,7 @@ class Booking < ApplicationRecord
   # "Confirmed" is no longer a separate stage: confirming a re-confirm order puts
   # it back to Delivery Pending and sends the confirmation email.
   def mark_as_confirmed!
-    if ordered_and_delivery_pending? || rescheduled? || reconfirm_order?
+    if ordered_and_delivery_pending? || reconfirm_order?
       update!(status: :ordered_and_delivery_pending)
       send_booking_confirmation_email
     end
@@ -602,7 +606,6 @@ class Booking < ApplicationRecord
     when 'delivered' then 'success'
     when 'cancelled', 'returned', 'refund' then 'danger'
     when 'reconfirm_order' then 'info'
-    when 'rescheduled' then 'dark'
     else 'secondary'
     end
   end
@@ -618,7 +621,6 @@ class Booking < ApplicationRecord
     when 'returned' then 'bi-arrow-return-left'
     when 'refund' then 'bi-cash-coin'
     when 'reconfirm_order' then 'bi-telephone'
-    when 'rescheduled' then 'bi-calendar-event'
     else 'bi-question-circle'
     end
   end

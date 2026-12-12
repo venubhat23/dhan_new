@@ -4,9 +4,9 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   before_action :require_delivery_person!
   before_action :set_booking, only: [:show, :update_status, :collect_payment]
 
-  OPEN = %w[ordered_and_delivery_pending packed shipped rescheduled reconfirm_order shop_pickup].freeze
+  OPEN = %w[ordered_and_delivery_pending packed shipped reconfirm_order shop_pickup].freeze
   # Statuses a delivery person may set.
-  ALLOWED = %w[shipped delivered rescheduled].freeze
+  ALLOWED = %w[shipped delivered].freeze
 
   # GET /delivery/bookings?scope=today|pending|delivered|all&date=YYYY-MM-DD
   def index
@@ -28,7 +28,7 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
     render_success(booking_json(@booking, full: true))
   end
 
-  # PATCH /delivery/bookings/:id/status { "status": "delivered" | "shipped" | "rescheduled", "note": "" }
+  # PATCH /delivery/bookings/:id/status { "status": "delivered" | "shipped", "note": "" }
   def update_status
     status = params[:status].to_s
     return render_error("Status must be one of #{ALLOWED.join(', ')}", :unprocessable_entity) unless ALLOWED.include?(status)

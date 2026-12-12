@@ -731,6 +731,19 @@
             <%= wa_icon %>Invoice
           </a>
         <% end %>
+        <% if wa_booking && !@invoice.fully_paid? && (wa_rem_url = booking_payment_reminder_whatsapp_url(wa_booking, invoice: @invoice)) %>
+          <a href="<%= wa_rem_url %>" target="_blank" class="whatsapp-thanks-button"
+             style="background-color:#f57c00;"
+             title="Send payment reminder on WhatsApp">
+            <%= wa_icon %>Payment Reminder
+          </a>
+        <% end %>
+        <% if wa_booking && (@invoice.fully_paid? || @invoice.paid_amount.to_f > 0) && (wa_ty_url = booking_payment_thanks_whatsapp_url(wa_booking, invoice: @invoice)) %>
+          <a href="<%= wa_ty_url %>" target="_blank" class="whatsapp-thanks-button"
+             title="Acknowledge payment and send a thank-you note on WhatsApp">
+            <%= wa_icon %>Thank You
+          </a>
+        <% end %>
       <% end %>
     </div>
     <% end %>

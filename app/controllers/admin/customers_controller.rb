@@ -4,7 +4,7 @@ class Admin::CustomersController < Admin::ApplicationController
   include LocationData
   include ConfigurablePagination
 
-  DEFAULT_CUSTOMER_PASSWORD = "dhanvantari@123"
+  DEFAULT_CUSTOMER_PASSWORD = Customer::DEFAULT_LOGIN_PASSWORD
   before_action :set_customer, only: [:show, :edit, :update, :destroy, :toggle_status, :policy_chart, :trace_commission, :product_selection, :generate_password]
   skip_before_action :ensure_admin, only: [:search_sub_agents]
   skip_before_action :authenticate_user!, only: [:search_sub_agents]
@@ -834,37 +834,15 @@ class Admin::CustomersController < Admin::ApplicationController
     @customer.is_b2b = ActiveModel::Type::Boolean.new.cast(params[:customer][:is_b2b]) || false
     @customer.gst_no = params[:customer][:gst_no].to_s.strip.upcase.presence
 
-    # Generate password: first 4 digits of mobile + @123
-    mobile_digits = @customer.mobile.gsub(/\D/, '')
-    generated_password = "#{mobile_digits[0..3]}@123"
+    # Password typed on the form, else the default (Customer::DEFAULT_LOGIN_PASSWORD)
+    generated_password = Customer.login_password_for(params[:customer][:password])
     @customer.password = generated_password
     @customer.password_confirmation = generated_password
     @customer.auto_generated_password = generated_password
 
     if @customer.save
-      # Create User account for mobile login
-      begin
-        if @customer.email.present?
-          User.create!(
-            first_name: extract_first_name(@customer.full_name),
-            last_name: extract_last_name(@customer.full_name),
-            email: @customer.email,
-            mobile: @customer.mobile,
-            password: generated_password,
-            password_confirmation: generated_password,
-            user_type: 'customer',
-            city: 'Unknown',
-            state: 'Unknown',
-            pincode: '000000',
-            country: 'India',
-            status: true,
-            is_active: true,
-            is_verified: false
-          )
-        end
-      rescue => e
-        Rails.logger.warn "Could not create user account for quick customer: #{e.message}"
-      end
+      # Login User for the apps (mobile login when there's no email)
+      @customer.ensure_login_user!(generated_password)
 
       redirect_to new_admin_booking_path(customer_id: @customer.id),
                   notice: "Customer created! Mobile login password: #{generated_password}. Now complete the booking."

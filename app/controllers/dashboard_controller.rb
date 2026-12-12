@@ -663,7 +663,7 @@ class DashboardController < ApplicationController
     @draft_bookings     = booking_status_counts.slice(*NON_ORDER_BOOKING_STATUSES).values.sum
     @total_bookings     = real_order_counts.values.sum
     @total_orders       = @total_bookings
-    pending_statuses    = %w[ordered_and_delivery_pending rescheduled confirmed processing packed]
+    pending_statuses    = Booking::PENDING_ORDER_STATUSES
     shipped_statuses    = %w[shipped shop_pickup out_for_delivery]
     @pending_bookings   = real_order_counts.slice(*pending_statuses).values.sum
     @shipped_orders     = real_order_counts.slice(*shipped_statuses).values.sum
@@ -676,9 +676,8 @@ class DashboardController < ApplicationController
     @cancelled_bookings = real_order_counts.slice('cancelled', 'returned').values.sum
     @cancelled_orders   = @cancelled_bookings
     @pending_orders     = @pending_bookings
-    # Orders that exist but aren't finished (used by the "Pending Orders" card)
-    @pending_orders_count = all_time_order_counts.values.sum - @all_completed_bookings -
-                            all_time_order_counts.slice('cancelled', 'returned').values.sum
+    # "Pending Orders" panel — same statuses as the card and the list it links to
+    @pending_orders_count = @all_pending_bookings
 
     # Revenue = fulfilled bookings only, in 1 conditional SUM query. Drafts and
     # cancelled/returned bookings never contribute to any revenue figure.

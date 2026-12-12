@@ -31,7 +31,7 @@ class Api::V1::App::MetaController < Api::V1::App::BaseController
     render_success({
       today: { bookings: today_scope.count, amount: money(today_scope.sum(:total_amount)) },
       this_month: { bookings: month_scope.count, amount: money(month_scope.sum(:total_amount)) },
-      delivery_pending: live.where(status: %w[ordered_and_delivery_pending packed shipped rescheduled reconfirm_order]).count,
+      delivery_pending: live.where(status: %w[ordered_and_delivery_pending packed shipped reconfirm_order]).count,
       deliveries_today: live.where(expected_delivery_date: today).where.not(status: 'delivered').count,
       unpaid_bookings: unpaid.count,
       amount_due: money(unpaid.sum(:total_amount).to_f - paid_on_unpaid),
