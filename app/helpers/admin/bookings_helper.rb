@@ -33,24 +33,44 @@ module Admin::BookingsHelper
 
   # wa.me link with the "delivery tomorrow" reminder (the "R" button in the
   # Booking Details column). nil when there's no usable mobile number.
-  def booking_delivery_reminder_whatsapp_url(booking)
-    booking_whatsapp_url(booking, booking_delivery_reminder_message(booking))
+  def booking_delivery_reminder_whatsapp_url(booking, invoice: nil)
+    booking_whatsapp_url(booking, booking_delivery_reminder_message(booking, invoice: invoice))
   end
 
   # Wording as supplied by the client, plus order number / delivery date (and
   # time slot when set). No emoji: they arrive garbled through wa.me.
-  def booking_delivery_reminder_message(booking)
+  # Includes the public invoice link (/invoices_public/:token) so the customer
+  # can check the bill before delivery; falls back to the public booking page
+  # (/booking/:token) when no invoice has been generated yet.
+  def booking_delivery_reminder_message(booking, invoice: nil)
     name = booking.customer&.display_name || booking.customer_name.presence || 'Customer'
     date = (booking.expected_delivery_date || Date.tomorrow).strftime('%d-%b-%Y')
     slot = booking.expected_delivery_time.presence
-    ["Dear #{name},", '',
-     'Greetings from Dhanvantari Naturals!', '',
-     'This is a reminder that your order is scheduled for delivery tomorrow.', '',
-     "Order number: #{booking.booking_number}",
-     "Delivery date: #{date}#{" (around #{slot})" if slot}", '',
+    invoice_url = booking_invoice_public_url(booking, invoice: invoice)
+    link_line = if invoice_url then "View your invoice: #{invoice_url}"
+                elsif (order_url = booking_public_url(booking)) then "View your order: #{order_url}"
+                end
+    lines = ["Dear #{name},", '',
+             'Greetings from Dhanvantari Naturals!', '',
+             'This is a reminder that your order is scheduled for delivery tomorrow.', '',
+             "Order number: #{booking.booking_number}",
+             "Delivery date: #{date}#{" (around #{slot})" if slot}", '']
+    lines += [link_line, ''] if link_line
+    (lines + [
      'Kindly ensure that someone is available to receive the order.', '',
      'Thank you for shopping with us!', '',
-     'Warm regards,', 'Dhanvantari Naturals'].join("\n")
+     'Warm regards,', 'Dhanvantari Naturals']).join("\n")
+  end
+
+  # Public (no-login) URL of the booking's Invoice, generating its share token
+  # on first use. nil when the booking has no invoice or there's no request.
+  def booking_invoice_public_url(booking, invoice: nil)
+    return nil unless respond_to?(:request) && request
+    invoice ||= Invoice.find_by(invoice_number: booking.invoice_number) if booking.invoice_number.present?
+    return nil unless invoice
+
+    token = invoice.share_token.presence || Invoice.find(invoice.id).generate_share_token!
+    "#{request.base_url}/invoices_public/#{token}"
   end
 
   def booking_whatsapp_url(booking, text)

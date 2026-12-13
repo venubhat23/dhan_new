@@ -111,7 +111,7 @@ class Admin::BookingsController < Admin::ApplicationController
 
     # Paid amounts for the list's Mark as Paid / Partial Payment buttons, in one query.
     @payment_invoices = Invoice.where(invoice_number: @bookings.map(&:invoice_number).compact_blank)
-                               .select(:id, :invoice_number, :total_amount, :paid_amount, :payment_status, :paid_at)
+                               .select(:id, :invoice_number, :total_amount, :paid_amount, :payment_status, :paid_at, :share_token)
                                .index_by(&:invoice_number)
 
     # The customer filter dropdown searches on demand via the search_customers

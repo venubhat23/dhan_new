@@ -466,7 +466,7 @@
                     <div>
                       <h6 class="mb-0 d-flex align-items-center gap-1">
                         #<%= booking.booking_number %>
-                        <% if (delivery_reminder_url = booking_delivery_reminder_whatsapp_url(booking)) %>
+                        <% if (delivery_reminder_url = booking_delivery_reminder_whatsapp_url(booking, invoice: (@payment_invoices || {})[booking.invoice_number])) %>
                           <a href="<%= delivery_reminder_url %>" target="_blank" rel="noopener"
                              class="btn btn-sm py-0 px-1 fw-bold lh-sm"
                              style="background:#25D366;border-color:#25D366;color:#fff;font-size:0.7rem;"
