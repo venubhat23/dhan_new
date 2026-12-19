@@ -68,6 +68,16 @@ class Booking < ApplicationRecord
 
   DEFAULT_STATUS = 'ordered_and_delivery_pending'.freeze
 
+  # Status filter chips for the customer app's "My Bookings": the first four
+  # stages of the admin status dropdown (Delivery Pending, Delivered, Shop
+  # Pickup, Reconfirm order).
+  MY_BOOKINGS_FILTER_STATUSES = STATUS_LABELS.keys.first(4).freeze
+
+  # [{ value:, label: }, ...] for MY_BOOKINGS_FILTER_STATUSES.
+  def self.my_bookings_status_filters
+    MY_BOOKINGS_FILTER_STATUSES.map { |value| { value: value, label: STATUS_LABELS[value] } }
+  end
+
   # "Pending Orders" (dashboard cards + ?delivery_pending=1 list): only the
   # Delivery Pending stage (user asked 2026-12-06 that pending mean only that).
   PENDING_ORDER_STATUSES = %w[ordered_and_delivery_pending].freeze

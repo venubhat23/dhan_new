@@ -50,18 +50,17 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # GET /api/v1/mobile/ecommerce/products
   def products
     page = params[:page]&.to_i || 1
-    per_page = params[:per_page]&.to_i || 20
-    per_page = [per_page, 50].min
+    per_page = product_per_page # nil = all products
 
     cache_params = {
-      page: page, per_page: per_page,
+      page: page, per_page: per_page, scope: "all_active",
       category_id: params[:category_id], min_price: params[:min_price],
       max_price: params[:max_price], search: params[:search], sort_by: params[:sort_by]
     }
     cache_key = MobileApiCache.products_key(cache_params)
 
     result = Rails.cache.fetch(cache_key, expires_in: MobileApiCache::PRODUCT_TTL) do
-      scope = Product.active.available_for_sale.includes(*PRODUCT_LIST_INCLUDES)
+      scope = Product.active.includes(*PRODUCT_LIST_INCLUDES)
 
       scope = scope.where(category_id: params[:category_id]) if params[:category_id].present?
       scope = scope.where('price >= ?', params[:min_price]) if params[:min_price].present?
@@ -82,10 +81,12 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
       count_result = scope.count
       total_count = count_result.is_a?(Hash) ? count_result.size : count_result
-      products = scope.offset((page - 1) * per_page).limit(per_page)
+      products = page > 1 ? scope.none : scope
 
       { products_data: format_products_data(products), total_count: total_count }
     end
+
+    per_page ||= [result[:total_count], 1].max
 
     json_response({
       success: true,
@@ -114,10 +115,9 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # GET /api/v1/mobile/ecommerce/categories/:id/products
   def category_products
     page = params[:page]&.to_i || 1
-    per_page = params[:per_page]&.to_i || 20
-    per_page = [per_page, 50].min
+    per_page = product_per_page # nil = all products
 
-    @products = Product.active.available_for_sale.includes(*PRODUCT_LIST_INCLUDES).where(category_id: @category.id)
+    @products = Product.active.includes(*PRODUCT_LIST_INCLUDES).where(category_id: @category.id)
 
     @products = @products.where('price >= ?', params[:min_price]) if params[:min_price].present?
     @products = @products.where('price <= ?', params[:max_price]) if params[:max_price].present?
@@ -138,6 +138,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
     count_result = @products.count
     total_count = count_result.is_a?(Hash) ? count_result.size : count_result
+    per_page ||= [total_count, 1].max
 
     @products = @products.offset((page - 1) * per_page).limit(per_page)
 
@@ -393,6 +394,10 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     @bookings = customer.bookings.recent.includes(:booking_items => :product)
     user_type = 'customer'
 
+    # Filter chips (first 4 admin stages) with this customer's count for each.
+    status_counts = customer.bookings.where(status: Booking::MY_BOOKINGS_FILTER_STATUSES).group(:status).count
+    status_filters = Booking.my_bookings_status_filters.map { |f| f.merge(count: status_counts[f[:value]].to_i) }
+
     # Filter by status if provided
     @bookings = @bookings.where(status: Booking.status_filter_values(params[:status])) if params[:status].present?
 
@@ -405,6 +410,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
       success: true,
       data: {
         bookings: bookings_data,
+        status_filters: status_filters,
+        selected_status: params[:status].presence && Booking.status_filter_values(params[:status]),
         user_type: user_type,
         pagination: {
           current_page: page,
@@ -630,11 +637,10 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     end
 
     page = params[:page]&.to_i || 1
-    per_page = params[:per_page]&.to_i || 20
-    per_page = [per_page, 50].min
+    per_page = product_per_page # nil = all products
 
     begin
-      @products = Product.active.available_for_sale.includes(*PRODUCT_LIST_INCLUDES).search(query)
+      @products = Product.active.includes(*PRODUCT_LIST_INCLUDES).search(query)
 
       # Apply additional filters
       @products = @products.where(category_id: params[:category_id]) if params[:category_id].present?
@@ -657,6 +663,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
       count_result = @products.count
       total_count = count_result.is_a?(Hash) ? count_result.size : count_result
+      per_page ||= [total_count, 1].max
 
       @products = @products.offset((page - 1) * per_page).limit(per_page)
       products_data = format_products_data(@products)
@@ -1606,6 +1613,13 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   end
 
   private
+
+  # Customer product lists always return every active product (in stock or
+  # not) on page 1; per_page is ignored. Later pages come back empty so apps
+  # that keep scrolling don't get duplicates.
+  def product_per_page
+    nil
+  end
 
   def payment_result_data(booking)
     {
