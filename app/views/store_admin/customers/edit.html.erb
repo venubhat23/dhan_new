@@ -55,7 +55,7 @@
             </div>
             <div class="col-md-6">
               <%= form.label :gst_no, "GST Number", class: "form-label" %>
-              <%= form.text_field :gst_no, class: "form-control text-uppercase", placeholder: "22ABCDE1234F1Z5", maxlength: 15 %>
+              <%= form.text_field :gst_no, class: "form-control text-uppercase", placeholder: "22ABCDE1234F1Z5 or URP", maxlength: 15, list: "gstFixedOptions", autocomplete: "off" %>
             </div>
           </div>
         </div>

@@ -4,12 +4,12 @@ class Customer::ShopController < Customer::BaseController
     @booking.booking_items.build
 
     # Get categories for filters
-    @categories = Category.where(status: true).order(:display_order, :name)
+    @categories = Category.where(status: true).ordered
 
     # Simple query without complex SQL to avoid syntax errors
     @products = Product.active
                       .includes(:category, :product_variants, image_attachment: :blob, additional_images_attachments: :blob)
-                      .by_stock_availability
+                      .by_category_then_stock
 
     # Apply search filter if present
     if params[:search].present?

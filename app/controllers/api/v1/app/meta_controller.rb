@@ -12,7 +12,7 @@ class Api::V1::App::MetaController < Api::V1::App::BaseController
       stock_modes: StockAdjustment::MODES,
       stores: Store.where(status: true).order(:name).map { |s| { id: s.id, name: s.name } },
       delivery_persons: DeliveryPerson.where(status: true).order(:first_name).map { |d| { id: d.id, name: d.display_name, mobile: d.mobile } },
-      categories: Category.order(:name).map { |c| { id: c.id, name: c.name } },
+      categories: Category.ordered.map { |c| { id: c.id, name: c.name } },
       invoice_due_days: SystemSetting.invoice_due_days.to_i
     })
   end

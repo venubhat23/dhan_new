@@ -1148,6 +1148,7 @@ Rails.application.routes.draw do
 
     post 'settings/change_password', to: 'settings#change_password'
     get  'settings/terms',           to: 'settings#terms_and_conditions'
+    get  'settings/contact',         to: 'settings#contact_us'
     post 'settings/helpdesk',        to: 'settings#helpdesk'
 
     get  'banners',                to: 'banners#index'

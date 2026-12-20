@@ -1,0 +1,6 @@
+<%# Fixed values offered in every GST / GSTIN input (list="gstFixedOptions"). %>
+<datalist id="gstFixedOptions">
+  <% Booking::GST_FIXED_VALUES.each do |v| %>
+    <option value="<%= v %>"><%= v == 'URP' ? 'Unregistered Person' : v %></option>
+  <% end %>
+</datalist>

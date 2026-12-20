@@ -251,61 +251,37 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
     }
   end
 
-  # GET /api/v1/mobile/settings/contact
+  # GET /api/v1/mobile/settings/contact  (also /api/v1/app/settings/contact)
+  # Contact details come from Admin > Business Settings (business_config).
   def contact_us
     user = current_user
-
-    # Check user role from token and respond accordingly
-    if user.is_a?(Customer)
-      # Customer role - Show assigned agent details
-      agent_info = get_customer_agent(user)
-
-      render json: {
-        success: true,
-        data: {
-          agent_name: agent_info[:name],
-          agent_mobile: agent_info[:mobile],
-          agent_email: agent_info[:email],
-          agent_address: agent_info[:address],
-          company_info: {
-            name: "Atma Nirbhar Farm",
-            mobile: "+918431174477",
-            email: "support@dhanvantarifarm.in",
-            address: "123 Insurance Street, Mumbai, Maharashtra, India",
-            website: "www.dhanvantarifarm.in"
-          },
-          support_hours: "Monday to Friday: 9:00 AM - 6:00 PM",
-          emergency_contact: "+918431174477"
-        }
-      }
-    elsif user.is_a?(User) || user.is_a?(SubAgent)
-      # Agent role - Show company support details
-      render json: {
-        success: true,
-        data: {
-          company_name: "Atma Nirbhar Farm",
-          support_mobile: "+918431174477",
-          support_email: "support@dhanvantarifarm.in",
-          support_address: "123 Insurance Street, Mumbai, Maharashtra, India",
-          website: "www.dhanvantarifarm.in",
-          support_hours: "Monday to Friday: 9:00 AM - 6:00 PM",
-          emergency_contact: "+918431174477",
-          technical_support: {
-            mobile: "+918431174477",
-            email: "support@dhanvantarifarm.in"
-          },
-          sales_support: {
-            mobile: "+918431174477",
-            email: "support@dhanvantarifarm.in"
-          }
-        }
-      }
-    else
-      render json: {
-        success: false,
-        message: "Invalid user role"
-      }, status: :unauthorized
+    unless user.is_a?(Customer) || user.is_a?(User)
+      return render json: { success: false, message: 'Invalid user role' }, status: :unauthorized
     end
+
+    c = contact_details
+    support_hours = 'Monday to Friday: 9:00 AM - 6:00 PM'
+
+    data = {
+      # Customer-app fields (kept for existing app builds)
+      agent_name: "#{c[:name]} Support Team",
+      agent_mobile: c[:mobile],
+      agent_email: c[:email],
+      agent_address: c[:address],
+      company_info: c.slice(:name, :mobile, :email, :address, :website),
+      # Flat fields
+      company_name: c[:name],
+      support_mobile: c[:mobile],
+      support_email: c[:email],
+      support_address: c[:address],
+      website: c[:website],
+      whatsapp: c[:whatsapp],
+      shop_addresses: c[:shop_addresses],
+      support_hours: support_hours,
+      emergency_contact: c[:mobile]
+    }
+
+    render json: { success: true, data: data }
   end
 
   # POST /api/v1/mobile/settings/helpdesk
@@ -373,29 +349,18 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
     TERMS
   end
 
-  def get_customer_agent(customer)
-    # Try to find agent from customer's policies
-    health_policy = HealthInsurance.where(customer: customer).joins(:sub_agent).first
-    life_policy = LifeInsurance.where(customer: customer).joins(:sub_agent).first
-
-    sub_agent = health_policy&.sub_agent || life_policy&.sub_agent
-
-    if sub_agent
-      {
-        name: sub_agent.display_name,
-        mobile: sub_agent.mobile,
-        email: sub_agent.email,
-        address: sub_agent.address || "Not provided"
-      }
-    else
-      # Default company agent
-      {
-        name: "Atma Nirbhar Farm Support Team",
-        mobile: "+918431174477",
-        email: "support@dr-wise.in",
-        address: "123 Insurance Street, Mumbai, Maharashtra, India"
-      }
-    end
+  def contact_details
+    b = SystemSetting.business_settings
+    mobile = b.mobile.presence || '+91 99865 72038'
+    {
+      name: b.business_name.presence || 'Dhanvantari Naturals',
+      mobile: mobile,
+      whatsapp: mobile.gsub(/\D/, '').then { |d| d.length == 10 ? "91#{d}" : d },
+      email: b.email.presence || 'dhanvantarinaturals@gmail.com',
+      address: b.address.presence || '',
+      website: b.website.presence || 'https://www.dhanvantari-naturals.com',
+      shop_addresses: b.shop_addresses.presence
+    }
   end
 
   def build_profile_data(user)

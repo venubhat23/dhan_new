@@ -2,7 +2,7 @@ class Customer::CategoriesController < Customer::BaseController
   before_action :find_category, only: [:show]
 
   def index
-    @categories = Category.where(status: true).order(:display_order, :name)
+    @categories = Category.where(status: true).ordered
   end
 
   def show

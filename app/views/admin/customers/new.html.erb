@@ -104,17 +104,6 @@
             </div>
           </div>
 
-          <div class="col-md-6">
-            <%= form.label :gst_no, "GST Number", class: "form-label fw-medium" %>
-            <div class="input-group">
-              <span class="input-group-text bg-light border-end-0">
-                <i class="bi bi-receipt text-muted"></i>
-              </span>
-              <%= form.text_field :gst_no, class: "form-control border-start-0 text-uppercase", placeholder: "22ABCDE1234F1Z5", maxlength: 15 %>
-            </div>
-            <div class="form-text">15-character GST number for business customers</div>
-          </div>
-
           <div class="col-md-6 d-flex align-items-center">
             <div class="form-check form-switch mt-md-4">
               <%= form.check_box :is_b2b, class: "form-check-input", role: "switch", id: "customer_is_b2b" %>
@@ -124,6 +113,31 @@
               <div class="form-text">B2B rates (product B2B price / B2B %) apply automatically when billing this customer. GST Number is required.</div>
             </div>
           </div>
+
+          <div class="col-md-6" id="customerGstWrap" style="<%= 'display:none;' unless form.object.is_b2b? %>">
+            <%= form.label :gst_no, "GST Number *", class: "form-label fw-medium" %>
+            <div class="input-group">
+              <span class="input-group-text bg-light border-end-0">
+                <i class="bi bi-receipt text-muted"></i>
+              </span>
+              <%= form.text_field :gst_no, class: "form-control border-start-0 text-uppercase", placeholder: "22ABCDE1234F1Z5 or URP", maxlength: 15, list: "gstFixedOptions", autocomplete: "off" %>
+            </div>
+            <div class="form-text">15-character GST number for business customers</div>
+          </div>
+<script>
+  (function () {
+    var box  = document.getElementById('customer_is_b2b');
+    var wrap = document.getElementById('customerGstWrap');
+    if (!box || !wrap) return;
+    var input = wrap.querySelector('input[name="customer[gst_no]"]');
+    function sync() {
+      wrap.style.display = box.checked ? '' : 'none';
+      if (input) input.required = box.checked;
+    }
+    box.addEventListener('change', sync);
+    sync();
+  })();
+</script>
 
         </div>
       </div>

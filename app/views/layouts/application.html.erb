@@ -158,6 +158,7 @@
 
     <%= render "shared/number_input_ux" %>
     <%= render 'layouts/touch_scroll_fix' %>
+    <%= render 'layouts/laptop_scale' %>
   </head>
 
   <body class="insurance-app">
@@ -428,5 +429,6 @@
 <%= File.read(Rails.root.join('app/assets/javascripts/form_enhancements.js')).html_safe %>
     </script>
     <%= render 'layouts/clearable_search' %>
+      <%= render 'shared/gst_fixed_options' %>
   </body>
 </html>

@@ -79,6 +79,7 @@ has_many :pending_amounts, dependent: :destroy
   validates :email, uniqueness: { allow_blank: true }, format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }
   validates :mobile, presence: true, uniqueness: true
   # A B2B customer is billed on B2B invoices, which must carry their GSTIN.
+  before_validation { self.gst_no = gst_no.to_s.strip.upcase.gsub(/\s+/, '').presence if has_attribute?(:gst_no) }
   validates :gst_no, presence: { message: "is required for a B2B customer" }, if: -> { is_b2b? && (new_record? || will_save_change_to_is_b2b? || will_save_change_to_gst_no?) }
 
   scope :b2b, -> { where(is_b2b: true) }

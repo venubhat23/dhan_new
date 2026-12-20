@@ -3,7 +3,7 @@ class Admin::StoreAnalyticsController < Admin::ApplicationController
 
   def comparison
     @stores = Store.all.order(:name)
-    @month = params[:month].present? ? Date.parse(params[:month]) : Date.current.beginning_of_month
+    @month = parse_month_param(params[:month])
     period = @month.beginning_of_month..@month.end_of_month
     store_ids = @stores.map(&:id)
 
@@ -41,7 +41,7 @@ class Admin::StoreAnalyticsController < Admin::ApplicationController
   def top_products
     @stores = Store.all.order(:name)
     @selected_store_id = params[:store_id].presence
-    @month = params[:month].present? ? Date.parse(params[:month]) : Date.current.beginning_of_month
+    @month = parse_month_param(params[:month])
     period = @month.beginning_of_month..@month.end_of_month
 
     booking_scope = Booking.where(created_at: period)

@@ -13,6 +13,8 @@ class Category < ApplicationRecord
 
   def bust_mobile_api_cache
     MobileApiCache.bust_categories!
+    # Product listings sort by category display_order, so they go stale too.
+    MobileApiCache.bust_products! if saved_change_to_display_order? || saved_change_to_status?
   end
 
   scope :active, -> { where(status: true) }

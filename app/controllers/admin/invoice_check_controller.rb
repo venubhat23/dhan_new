@@ -166,7 +166,7 @@ class Admin::InvoiceCheckController < ApplicationController
     month_abbreviation = month.to_s.rjust(2, '0')  # Format as 01, 02, etc.
 
     # Generate unique invoice number with month
-    invoice_number = generate_invoice_number_with_month(month)
+    invoice_number = Invoice.next_invoice_number(Date.new(year, month, -1))
 
     # Create invoice
     invoice = Invoice.create!(

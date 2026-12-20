@@ -30,6 +30,7 @@
     <% end %>
     <%= render "shared/number_input_ux" %>
     <%= render 'layouts/touch_scroll_fix' %>
+    <%= render 'layouts/laptop_scale' %>
   </head>
 
   <body class="insurance-app">
@@ -123,5 +124,6 @@
       document.addEventListener('turbo:load', initToastNotifications);
     </script>
     <%= render 'layouts/clearable_search' %>
+      <%= render 'shared/gst_fixed_options' %>
   </body>
 </html>

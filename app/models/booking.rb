@@ -807,6 +807,9 @@ class Booking < ApplicationRecord
   # A booking typed in with just a name/phone (no customer picked) still gets
   # a Customer record, so new customers appear in the customers list.
   GSTIN_FORMAT = /\A\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\z/
+  # Fixed values accepted in place of a GSTIN (URP = Unregistered Person).
+  # GSTR-1 treats these as unregistered (B2C) since they aren't real GSTINs.
+  GST_FIXED_VALUES = %w[URP].freeze
 
   # GSTIN printed on a B2B invoice: the booking's own, else the customer's saved GST no.
   def b2b_gstin
@@ -829,8 +832,8 @@ class Booking < ApplicationRecord
 
     if gstin.blank?
       errors.add(:gstin, "is required for a B2B booking")
-    elsif !gstin.match?(GSTIN_FORMAT)
-      errors.add(:gstin, "is not a valid 15-character GSTIN (e.g. 29ABCDE1234F1Z5)")
+    elsif !gstin.match?(GSTIN_FORMAT) && !GST_FIXED_VALUES.include?(gstin)
+      errors.add(:gstin, "is not a valid 15-character GSTIN (e.g. 29ABCDE1234F1Z5) or URP")
     end
   end
 

@@ -110,7 +110,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-receipt text-muted"></i>
               </span>
-              <%= form.text_field :gst_no, class: "form-control border-start-0 text-uppercase", placeholder: "22ABCDE1234F1Z5", maxlength: 15 %>
+              <%= form.text_field :gst_no, class: "form-control border-start-0 text-uppercase", placeholder: "22ABCDE1234F1Z5 or URP", maxlength: 15, list: "gstFixedOptions", autocomplete: "off" %>
             </div>
             <div class="form-text">15-character GST number for business customers</div>
           </div>

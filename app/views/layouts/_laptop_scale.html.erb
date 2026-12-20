@@ -1,0 +1,24 @@
+<%#
+  Laptop compact scale.
+  Windows laptops usually run at 125%/150% display scaling, so the browser
+  viewport is only ~1100-1440 CSS px wide and ~550-700 px tall. The admin UI
+  is sized for 1920x1080, so on those screens it looks zoomed-in and very
+  little fits. Shrink the whole page proportionally on desktop-width but small
+  viewports (phones/tablets < 992px are untouched).
+%>
+<style>
+  @media (min-width: 992px) and (max-width: 1440px),
+         (min-width: 992px) and (max-height: 820px) {
+    html { zoom: 0.9; }
+    /* vh units are scaled by zoom too, so pin full-height fixed panels with
+       top/bottom instead of calc(100vh - header). */
+    .sidebar, #sidebar, nav.sidebar, .modern-sidebar {
+      height: auto !important;
+      bottom: 0 !important;
+    }
+  }
+  @media (min-width: 992px) and (max-width: 1300px),
+         (min-width: 992px) and (max-height: 700px) {
+    html { zoom: 0.8; }
+  }
+</style>

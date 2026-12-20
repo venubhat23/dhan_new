@@ -35,7 +35,7 @@ class Admin::StoreFinancialsController < Admin::ApplicationController
 
   def commission
     @stores = Store.all.order(:name)
-    @month  = params[:month].present? ? Date.parse(params[:month]) : Date.current.beginning_of_month
+    @month  = parse_month_param(params[:month])
     period  = @month.beginning_of_month..@month.end_of_month
 
     revenue_by_store = Booking.where(store_id: @stores.map(&:id), created_at: period, status: %w[completed delivered])
@@ -65,7 +65,7 @@ class Admin::StoreFinancialsController < Admin::ApplicationController
   def gst_report
     @stores            = Store.all.order(:name)
     @selected_store_id = params[:store_id].presence
-    @month             = params[:month].present? ? Date.parse(params[:month]) : Date.current.beginning_of_month
+    @month             = parse_month_param(params[:month])
     period             = @month.beginning_of_month..@month.end_of_month
 
     store_scope = @selected_store_id.present? ? Store.where(id: @selected_store_id) : Store.all.order(:name)

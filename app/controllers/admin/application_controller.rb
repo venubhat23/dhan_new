@@ -40,6 +40,17 @@ class Admin::ApplicationController < ApplicationController
 
   private
 
+  # Month picker (<input type="month">) sends "YYYY-MM", which Date.parse
+  # rejects. Accepts that or a full date; falls back to the current month.
+  def parse_month_param(value)
+    return Date.current.beginning_of_month if value.blank?
+    str = value.to_s.strip
+    str = "#{str}-01" if str.match?(/\A\d{4}-\d{2}\z/)
+    Date.iso8601(str).beginning_of_month
+  rescue Date::Error, ArgumentError
+    Date.current.beginning_of_month
+  end
+
   def ensure_admin
     unless current_user&.admin? || current_user&.user_type == 'admin'
       redirect_to root_path, alert: 'Access denied. Admin privileges required.'

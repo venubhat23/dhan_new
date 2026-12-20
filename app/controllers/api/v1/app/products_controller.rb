@@ -18,7 +18,7 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
     if params[:low_stock] == '1'
       scope = scope.where("(#{Product::REAL_STOCK_SQL}) <= COALESCE(products.low_stock_threshold, 0)")
     end
-    rows, meta = paginate(scope.order('products.name'))
+    rows, meta = paginate(scope.by_category_order.order('products.name'))
     render_success(rows.map { |p| product_json(p) }, meta: meta)
   end
 
@@ -82,7 +82,7 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
       scope = scope.where('products.name ILIKE :q OR products.sku ILIKE :q', q: q)
     end
     grouped = scope.order('products.name').group_by(&:category)
-    data = grouped.sort_by { |cat, _| cat&.name.to_s }.map do |cat, products|
+    data = grouped.sort_by { |cat, _| [cat ? cat.display_order.to_i : Float::INFINITY, cat&.name.to_s] }.map do |cat, products|
       { category_id: cat&.id, category: cat&.name || 'Uncategorised',
         products: products.map do |p|
           { id: p.id, name: p.name, unit: p.unit_type, price: money(p.price), b2b_price: p.b2b_price&.to_f,
@@ -95,7 +95,7 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
 
   # GET /categories
   def categories
-    render_success(Category.order(:name).map { |c| { id: c.id, name: c.name, status: c.status } })
+    render_success(Category.ordered.map { |c| { id: c.id, name: c.name, status: c.status } })
   end
 
   private

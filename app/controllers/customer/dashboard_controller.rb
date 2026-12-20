@@ -1,7 +1,7 @@
 class Customer::DashboardController < Customer::BaseController
   def index
     # Categories for the category cards section
-    @categories = Category.where(status: true).order(:display_order, :name).limit(8)
+    @categories = Category.where(status: true).ordered.limit(8)
 
     # Featured products for showcase - prioritize products with images and good stock
     @featured_products = Product.includes(:category)

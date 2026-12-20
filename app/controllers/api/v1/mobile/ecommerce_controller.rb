@@ -76,7 +76,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
         scope = scope.joins(:product_reviews).group('products.id')
                      .order('AVG(product_reviews.rating) DESC NULLS LAST')
       else
-        scope = scope.by_stock_availability
+        scope = scope.by_category_then_stock
       end
 
       count_result = scope.count
@@ -133,7 +133,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
                            .group('products.id')
                            .order('AVG(product_reviews.rating) DESC NULLS LAST')
     else
-      @products = @products.order(:name)
+      @products = @products.by_stock_availability
     end
 
     count_result = @products.count
@@ -658,7 +658,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
                              .group('products.id')
                              .order('AVG(product_reviews.rating) DESC NULLS LAST')
       else
-        @products = @products.by_stock_availability
+        @products = @products.by_category_then_stock
       end
 
       count_result = @products.count

@@ -183,6 +183,11 @@ class Product < ApplicationRecord
     words.inject(all) { |relation, word| relation.where('name ILIKE :q OR sku ILIKE :q', q: "%#{word}%") }
   }
   scope :recent, -> { order(created_at: :desc) }
+  # Groups products by their category's display order (Fruits, Ghee, Oils, ...)
+  # via a correlated subquery, so it composes with any existing joins(:category).
+  scope :by_category_order, -> { order(Arel.sql("COALESCE((SELECT c.display_order FROM categories c WHERE c.id = products.category_id), 2147483647) ASC")) }
+  # Default storefront/app listing: category order, then in-stock first, then product order.
+  scope :by_category_then_stock, -> { by_category_order.by_stock_availability }
   scope :by_stock_availability, -> { order(Arel.sql("CASE WHEN products.stock > 0 THEN 0 ELSE 1 END ASC, products.display_order ASC NULLS LAST, products.name ASC")) }
   scope :occasional, -> { where(is_occasional_product: true) }
   scope :regular, -> { where(is_occasional_product: false) }

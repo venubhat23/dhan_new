@@ -231,44 +231,62 @@ class Invoice < ApplicationRecord
   def generate_invoice_number
     return if invoice_number.present?
 
-    # Get the month from invoice_date or current date
-    invoice_month = (invoice_date || Date.current).month
-    month_prefix = invoice_month.to_s.rjust(2, '0')
-
-    # Get the next invoice number for this month
-    last_invoice = Invoice.where("invoice_number LIKE ?", "INV-#{month_prefix}-%")
-                         .order(created_at: :desc)
-                         .first
-
-    if last_invoice
-      # Extract the number part and increment
-      last_number = last_invoice.invoice_number.split('-').last.to_i
-      next_number = (last_number + 1).to_s.rjust(5, '0')
-    else
-      # Start from 00001 for this month
-      next_number = '00001'
-    end
-
-    self.invoice_number = "INV-#{month_prefix}-#{next_number}"
+    self.invoice_number = Invoice.next_invoice_number(invoice_date || Date.current)
   end
 
-  # Helper method to generate month-based invoice number for specific month
-  def self.generate_invoice_number_for_month(month)
-    month_prefix = month.to_s.rjust(2, '0')
+  public
 
-    last_invoice = where("invoice_number LIKE ?", "INV-#{month_prefix}-%")
-                   .order(created_at: :desc)
-                   .first
+  # ── Invoice numbering ────────────────────────────────────────────────
+  # Format: DNINV + MM (invoice month) + YY (invoice year) + 5-digit serial,
+  # e.g. DNINV042600001 = April 2026, serial 1.
+  # The serial runs for the whole Indian financial year (1 Apr – 31 Mar) and
+  # only resets on 1 April; MM/YY are just the invoice's month and year.
+  #   Apr 2026 1st → DNINV042600001, May → DNINV0526000NN (continues), …
+  #   Jan 2027     → DNINV0127NNNNN, … 1 Apr 2027 → DNINV042700001.
+  INVOICE_PREFIX = "DNINV".freeze
+  # Serial already used in a financial year before the DNINV format went live.
+  # FY 2026-27: last old-format invoice was INV-12-00143, so the first DNINV
+  # invoice is DNINV122600144 and the series continues (Jan 2027 → DNINV0127…).
+  SERIAL_CARRY_FORWARD = { Date.new(2026, 4, 1) => 143 }.freeze
 
-    if last_invoice
-      last_number = last_invoice.invoice_number.split('-').last.to_i
-      next_number = (last_number + 1).to_s.rjust(5, '0')
-    else
-      next_number = '00001'
-    end
+  INVOICE_NUMBER_REGEX = /\A#{INVOICE_PREFIX}(\d{2})(\d{2})(\d{5,})\z/
 
-    "INV-#{month_prefix}-#{next_number}"
+  def self.financial_year_range(date)
+    date = date.to_date
+    start_year = date.month >= 4 ? date.year : date.year - 1
+    Date.new(start_year, 4, 1)..Date.new(start_year + 1, 3, 31)
   end
+
+  # Next number for an invoice dated +date+. Serialised with a transaction-level
+  # advisory lock so two invoices created at once can't get the same serial.
+  def self.next_invoice_number(date = Date.current)
+    date = (date || Date.current).to_date
+    fy   = financial_year_range(date)
+
+    connection.execute("SELECT pg_advisory_xact_lock(#{connection.quote(42_0401)})") if connection.transaction_open?
+
+    in_fy = where("COALESCE(invoices.invoice_date, invoices.created_at::date) BETWEEN ? AND ?", fy.first, fy.last)
+
+    max_serial = in_fy.where("invoice_number ~ ?", "^#{INVOICE_PREFIX}[0-9]{9,}$")
+                      .pluck(Arel.sql("MAX(CAST(SUBSTRING(invoice_number FROM #{INVOICE_PREFIX.length + 5}) AS INTEGER))"))
+                      .first.to_i
+
+    serial = [max_serial, SERIAL_CARRY_FORWARD.fetch(fy.first, 0)].max + 1
+    candidate = format_invoice_number(date, serial)
+    candidate = format_invoice_number(date, serial += 1) while exists?(invoice_number: candidate)
+    candidate
+  end
+
+  def self.format_invoice_number(date, serial)
+    "#{INVOICE_PREFIX}#{date.strftime('%m%y')}#{serial.to_s.rjust(5, '0')}"
+  end
+
+  # Kept for older callers (invoice_check): month of the current/given year.
+  def self.generate_invoice_number_for_month(month, year = Date.current.year)
+    next_invoice_number(Date.new(year, month.to_i, 1))
+  end
+
+  private
 
   def generate_share_token
     return if share_token.present?
