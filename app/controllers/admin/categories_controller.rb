@@ -81,6 +81,41 @@ class Admin::CategoriesController < Admin::ApplicationController
     end
   end
 
+  # Sheet of every category with an editable display order, saved in one go.
+  def bulk_edit
+    @categories = Category.order(:display_order, :name).to_a
+    counts = Product.group(:category_id).count
+    @categories.each { |c| c.preloaded_products_count = counts[c.id].to_i }
+  end
+
+  def bulk_update
+    rows = params.fetch(:categories, {}).to_unsafe_h
+    categories = Category.where(id: rows.keys).index_by { |c| c.id.to_s }
+    errors = []
+    updated = 0
+
+    Category.transaction do
+      rows.each do |id, attrs|
+        category = categories[id] or next
+        category.display_order = attrs[:display_order].presence || 0
+        next unless category.changed?
+
+        if category.save
+          updated += 1
+        else
+          errors << "#{category.name}: #{category.errors.full_messages.to_sentence}"
+        end
+      end
+      raise ActiveRecord::Rollback if errors.any?
+    end
+
+    if errors.any?
+      redirect_to bulk_edit_admin_categories_path, alert: "Nothing saved. Fix these: #{errors.join('; ')}"
+    else
+      redirect_to admin_categories_path, notice: updated.zero? ? 'No changes to save.' : "Display order updated for #{updated} categor#{updated == 1 ? 'y' : 'ies'}."
+    end
+  end
+
   private
 
   def set_category

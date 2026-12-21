@@ -1,0 +1,129 @@
+<% content_for :head do %><meta name="turbo-visit-control" content="reload"><% end %>
+<% content_for :title, "Update Category Order" %>
+
+<style>
+  #cat-sheet td { vertical-align: middle; padding: 4px 6px; }
+  #cat-sheet thead th { position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+  #cat-sheet .form-control { padding: 3px 6px; font-size: .9rem; }
+  #cat-sheet .cs-dirty { border-color: #ffc107; background: #fff3cd; }
+  #cat-sheet tr.cs-row-dirty td:first-child { box-shadow: inset 3px 0 0 #ffc107; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h2 class="mb-1">Update Category Order</h2>
+    <p class="text-muted mb-0">Set the order (1, 2, 3…) for each category, then click <strong>Save All</strong>. Lower numbers show first. Changed rows are highlighted.</p>
+  </div>
+  <%= link_to admin_categories_path, class: "btn btn-outline-secondary" do %>
+    <i class="bi bi-arrow-left me-1"></i> Back
+  <% end %>
+</div>
+
+<%= form_with url: bulk_update_admin_categories_path, method: :patch, id: "cat-sheet-form", data: { turbo: false } do %>
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center gap-2 flex-wrap">
+      <input type="text" class="form-control" style="max-width: 260px" placeholder="Filter rows..." id="cs-filter">
+      <div class="d-flex align-items-center gap-2">
+        <span class="text-muted small" id="cs-changed">0 rows changed</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="cs-renumber" title="Set Order to 1, 2, 3… in the current row order">
+          <i class="bi bi-sort-numeric-down me-1"></i>Renumber 1..N
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="cs-reset">Reset</button>
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Save All</button>
+      </div>
+    </div>
+    <div class="table-responsive" style="max-height: 70vh;">
+      <table class="table table-sm table-bordered mb-0" id="cat-sheet">
+        <thead class="table-light">
+          <tr>
+            <th style="width:70px">ID</th>
+            <th>Category</th>
+            <th style="width:120px">Products</th>
+            <th style="width:90px">Status</th>
+            <th style="width:130px">Order</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @categories.each do |c| %>
+            <tr>
+              <td class="text-muted">#<%= c.id %></td>
+              <td class="fw-semibold"><%= c.name %></td>
+              <td><span class="badge bg-primary-subtle text-primary"><%= c.products_count %> products</span></td>
+              <td><%= c.status ? '<span class="badge bg-success-subtle text-success">Active</span>'.html_safe : '<span class="badge bg-danger-subtle text-danger">Inactive</span>'.html_safe %></td>
+              <td><input type="number" min="0" step="1" required name="categories[<%= c.id %>][display_order]" value="<%= c.display_order.to_i %>" class="form-control cs-input cs-order" data-original="<%= c.display_order.to_i %>"></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer bg-transparent text-end">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save All</button>
+    </div>
+  </div>
+<% end %>
+
+<script>
+(function() {
+  const table = document.getElementById('cat-sheet');
+  if (!table) return;
+  const inputs = Array.from(table.querySelectorAll('.cs-input'));
+  const counter = document.getElementById('cs-changed');
+
+  const valueOf = el => el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+
+  function refresh() {
+    inputs.forEach(el => el.classList.toggle('cs-dirty', valueOf(el) !== el.dataset.original));
+    let n = 0;
+    table.querySelectorAll('tbody tr').forEach(tr => {
+      const dirty = !!tr.querySelector('.cs-dirty');
+      tr.classList.toggle('cs-row-dirty', dirty);
+      if (dirty) n++;
+    });
+    counter.textContent = n + (n === 1 ? ' row changed' : ' rows changed');
+  }
+  inputs.forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', refresh));
+
+  // Spreadsheet navigation: Enter / ArrowUp / ArrowDown move within the same column.
+  table.addEventListener('keydown', function(e) {
+    const el = e.target;
+    if (!el.classList.contains('cs-input') || el.type === 'checkbox') return;
+    if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const td = el.closest('td');
+    const col = Array.from(td.parentNode.children).indexOf(td);
+    let tr = td.parentNode;
+    do { tr = (e.key === 'ArrowUp') ? tr.previousElementSibling : tr.nextElementSibling; }
+    while (tr && tr.style.display === 'none');
+    const next = tr && tr.children[col].querySelector('.cs-input');
+    if (next) { next.focus(); next.select && next.select(); }
+  });
+
+  document.getElementById('cs-filter').addEventListener('input', function() {
+    const q = this.value.toLowerCase();
+    table.querySelectorAll('tbody tr').forEach(tr => {
+      const text = tr.textContent;
+      tr.style.display = text.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+
+  document.getElementById('cs-renumber').addEventListener('click', function() {
+    let i = 1;
+    table.querySelectorAll('tbody tr .cs-order').forEach(el => { el.value = i++; });
+    refresh();
+  });
+
+  document.getElementById('cs-reset').addEventListener('click', function() {
+    inputs.forEach(el => {
+      if (el.type === 'checkbox') el.checked = el.dataset.original === '1';
+      else el.value = el.dataset.original;
+    });
+    refresh();
+  });
+
+  let submitting = false;
+  document.getElementById('cat-sheet-form').addEventListener('submit', () => { submitting = true; });
+  window.addEventListener('beforeunload', function(e) {
+    if (!submitting && table.querySelector('.cs-dirty')) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+</script>

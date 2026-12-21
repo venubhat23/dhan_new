@@ -935,6 +935,8 @@ Rails.application.routes.draw do
       end
       collection do
         get :search
+        get :bulk_edit
+        patch :bulk_update
       end
     end
 
