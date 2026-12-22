@@ -74,6 +74,10 @@
 
           var modalEl = document.getElementById('deliveryReminderModal');
           if (modalEl.classList.contains('show')) return; // already open
+          // Don't pop up (and trap focus) while the admin is typing in a
+          // field; the next poll will show it.
+          var ae = document.activeElement;
+          if (ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return;
 
           document.getElementById('deliveryReminderDue').innerHTML = due.length
             ? '<div class="px-3 pt-3 pb-1 small fw-bold text-danger text-uppercase"><i class="bi bi-exclamation-circle me-1"></i>Due now</div>' +
@@ -89,7 +93,9 @@
           if (showDaily) store(dailyKey, '1');
 
           if (modalEl.parentNode !== document.body) document.body.appendChild(modalEl);
-          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+          // focus:false = no focus trap, so a reminder can never freeze the input
+          // the admin was working in (e.g. Categories > Bulk Edit Order boxes).
+          bootstrap.Modal.getOrCreateInstance(modalEl, { focus: false }).show();
         })
         .catch(function () {});
     }

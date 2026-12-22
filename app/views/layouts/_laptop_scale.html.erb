@@ -16,6 +16,15 @@
       height: auto !important;
       bottom: 0 !important;
     }
+    /* Bootstrap sizes the modal backdrop with 100vw/100vh, which zoom shrinks,
+       leaving the right/bottom strip un-dimmed. Inputs there (e.g. the Order
+       column on Categories > Bulk Edit) looked usable while an open modal's
+       focus trap swallowed every keystroke. Pin it to all four edges. */
+    .modal-backdrop {
+      inset: 0 !important;
+      width: auto !important;
+      height: auto !important;
+    }
   }
   @media (min-width: 992px) and (max-width: 1300px),
          (min-width: 992px) and (max-height: 700px) {
