@@ -3,7 +3,8 @@
 
 <style>
   #cat-sheet td { vertical-align: middle; padding: 4px 6px; }
-  #cat-sheet thead th { position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+  #cat-sheet thead th { white-space: nowrap; }
+  #cat-sheet .cs-order { width: 100px; font-weight: 600; text-align: center; border: 1px solid #86b7fe; background: #fff; }
   #cat-sheet .form-control { padding: 3px 6px; font-size: .9rem; }
   #cat-sheet .cs-dirty { border-color: #ffc107; background: #fff3cd; }
   #cat-sheet tr.cs-row-dirty td:first-child { box-shadow: inset 3px 0 0 #ffc107; }
@@ -32,7 +33,7 @@
         <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Save All</button>
       </div>
     </div>
-    <div class="table-responsive" style="max-height: 70vh;">
+    <div class="table-responsive">
       <table class="table table-sm table-bordered mb-0" id="cat-sheet">
         <thead class="table-light">
           <tr>
@@ -40,7 +41,7 @@
             <th>Category</th>
             <th style="width:120px">Products</th>
             <th style="width:90px">Status</th>
-            <th style="width:130px">Order</th>
+            <th style="width:130px">Order <small class="text-muted fw-normal">(type here)</small></th>
           </tr>
         </thead>
         <tbody>
@@ -50,7 +51,7 @@
               <td class="fw-semibold"><%= c.name %></td>
               <td><span class="badge bg-primary-subtle text-primary"><%= c.products_count %> products</span></td>
               <td><%= c.status ? '<span class="badge bg-success-subtle text-success">Active</span>'.html_safe : '<span class="badge bg-danger-subtle text-danger">Inactive</span>'.html_safe %></td>
-              <td><input type="number" min="0" step="1" required name="categories[<%= c.id %>][display_order]" value="<%= c.display_order.to_i %>" class="form-control cs-input cs-order" data-original="<%= c.display_order.to_i %>"></td>
+              <td><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required name="categories[<%= c.id %>][display_order]" value="<%= c.display_order.to_i %>" class="form-control cs-input cs-order" data-original="<%= c.display_order.to_i %>"></td>
             </tr>
           <% end %>
         </tbody>
@@ -82,6 +83,12 @@
     counter.textContent = n + (n === 1 ? ' row changed' : ' rows changed');
   }
   inputs.forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', refresh));
+  // Order boxes accept digits only.
+  table.querySelectorAll('.cs-order').forEach(el => el.addEventListener('input', () => {
+    const clean = el.value.replace(/[^0-9]/g, '');
+    if (clean !== el.value) { el.value = clean; refresh(); }
+  }));
+  table.querySelectorAll('.cs-order').forEach(el => el.addEventListener('focus', () => el.select()));
 
   // Spreadsheet navigation: Enter / ArrowUp / ArrowDown move within the same column.
   table.addEventListener('keydown', function(e) {
