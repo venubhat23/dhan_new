@@ -248,6 +248,23 @@
                     <small><i class="bi bi-info-circle me-1"></i>Select the date for this booking (can be past, present, or future)</small>
                   </div>
                   <div id="bookingDateAlert" class="mt-2" style="display: none;"></div>
+
+                  <label class="form-label mt-3" for="expected_delivery_date_field">
+                    <i class="bi bi-truck me-1"></i>Delivery Date <span class="text-muted small">(Optional)</span>
+                  </label>
+                  <div class="input-group">
+                    <%= f.date_field :expected_delivery_date,
+                        class: 'form-control',
+                        value: (@booking.expected_delivery_date || Date.current).strftime('%Y-%m-%d'),
+                        id: 'expected_delivery_date_field' %>
+                    <button type="button" class="btn btn-outline-secondary" title="Clear delivery date"
+                            onclick="document.getElementById('expected_delivery_date_field').value = ''">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                  <div class="form-text">
+                    <small><i class="bi bi-info-circle me-1"></i>Defaults to today; clear it to leave the delivery date unset</small>
+                  </div>
                 </div>
 
                 <div class="col-md-6">

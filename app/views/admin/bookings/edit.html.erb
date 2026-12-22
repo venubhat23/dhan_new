@@ -195,6 +195,23 @@
               <label class="form-label">Booking Date</label>
               <%= f.datetime_local_field :booking_date, class: 'form-control' %>
             </div>
+
+            <div class="col-md-6">
+              <label class="form-label" for="expected_delivery_date_field">
+                Delivery Date <span class="text-muted small">(Optional)</span>
+              </label>
+              <div class="input-group">
+                <%= f.date_field :expected_delivery_date, class: 'form-control', id: 'expected_delivery_date_field',
+                    oninput: "document.getElementById('deliveryDateNotSet').classList.toggle('d-none', !!this.value)" %>
+                <button type="button" class="btn btn-outline-secondary" title="Clear delivery date"
+                        onclick="const f = document.getElementById('expected_delivery_date_field'); f.value = ''; f.dispatchEvent(new Event('input'))">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
+              <div class="form-text <%= 'd-none' if @booking.expected_delivery_date.present? %>" id="deliveryDateNotSet">
+                <i class="bi bi-info-circle me-1"></i>Not set
+              </div>
+            </div>
           </div>
         </div>
       </div>
