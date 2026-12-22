@@ -69,7 +69,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-envelope text-muted"></i>
               </span>
-              <%= form.email_field :email, class: "form-control border-start-0", placeholder: "Enter email address (optional)", autocomplete: "off" %>
+              <%= form.email_field :email, data: { no_autofill: true, initial_value: @customer&.email.to_s, lpignore: "true", "1p-ignore": "true" }, class: "form-control border-start-0", placeholder: "Enter email address (optional)", autocomplete: "off" %>
             </div>
             <div class="form-text">Email is optional but helpful for order updates and notifications</div>
           </div>
@@ -347,7 +347,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-lock text-muted"></i>
               </span>
-              <%= form.password_field :password, class: "form-control border-start-0", placeholder: "Leave blank to use default password", id: "customerPassword" %>
+              <%= form.password_field :password, autocomplete: "new-password", class: "form-control border-start-0", placeholder: "Leave blank to use default password", id: "customerPassword" %>
               <button type="button" class="btn btn-outline-muted" id="generatePasswordBtn" title="Generate random password">
                 <i class="bi bi-magic"></i>
               </button>
@@ -368,7 +368,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-lock-fill text-muted"></i>
               </span>
-              <%= form.password_field :password_confirmation, class: "form-control border-start-0", placeholder: "Confirm password", id: "passwordConfirmation" %>
+              <%= form.password_field :password_confirmation, autocomplete: "new-password", class: "form-control border-start-0", placeholder: "Confirm password", id: "passwordConfirmation" %>
             </div>
             <div id="passwordMatchStatus" class="form-text"></div>
           </div>
@@ -881,4 +881,4 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 </style>
-
+<%= render "shared/no_login_autofill" %>

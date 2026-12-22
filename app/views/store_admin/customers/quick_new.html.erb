@@ -132,7 +132,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-envelope text-muted"></i>
               </span>
-              <%= form.email_field "customer[email]",
+              <%= form.email_field "customer[email]", data: { no_autofill: true, initial_value: @customer&.email.to_s, lpignore: "true", "1p-ignore": "true" },
                   class: "form-control border-start-0",
                   placeholder: "Enter email address (optional)",
                   autocomplete: "off",
@@ -281,3 +281,4 @@
     nameMatchList.innerHTML = '';
   }
 </script>
+<%= render "shared/no_login_autofill" %>

@@ -1,0 +1,27 @@
+<%#
+  Customer forms have an email box (and on New Customer, password boxes), so the
+  browser's password manager mistakes them for a login form and fills in the
+  signed-in admin's saved email. Mark such boxes with data-no-autofill and pass
+  the value the server rendered as data-initial-value. This script puts the
+  box back (or empties it) whenever it holds the admin's own email.
+%>
+<script>
+  (function () {
+    var adminEmail = <%= raw (current_user&.email.to_s.downcase).to_json %>;
+    if (!adminEmail || window.__noLoginAutofillBound) return;
+    window.__noLoginAutofillBound = true;
+    function scrub() {
+      document.querySelectorAll('input[data-no-autofill]').forEach(function (el) {
+        var initial = el.dataset.initialValue || '';
+        if (el.value.trim().toLowerCase() !== adminEmail) return;
+        // The admin's own login email is never a customer's email.
+        el.value = initial.trim().toLowerCase() === adminEmail ? '' : initial;
+      });
+    }
+    [0, 200, 600, 1200, 2500].forEach(function (ms) { setTimeout(scrub, ms); });
+    window.addEventListener('pageshow', function () { setTimeout(scrub, 100); });
+    document.addEventListener('focusin', function (e) {
+      if (e.target && e.target.matches && e.target.matches('input[data-no-autofill]')) scrub();
+    });
+  })();
+</script>

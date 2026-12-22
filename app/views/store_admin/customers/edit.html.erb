@@ -38,7 +38,7 @@
               <%= form.label :email, class: "form-label" do %>
                 Email <span class="text-muted">(Optional)</span>
               <% end %>
-              <%= form.email_field :email, class: "form-control", placeholder: "Enter email address (optional)" %>
+              <%= form.email_field :email, data: { no_autofill: true, initial_value: @customer&.email.to_s, lpignore: "true", "1p-ignore": "true" }, class: "form-control", placeholder: "Enter email address (optional)" %>
               <div class="form-text">Email is optional but helpful for order updates and notifications</div>
             </div>
             <div class="col-md-6">
@@ -260,3 +260,4 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <style>
 </style>
+<%= render "shared/no_login_autofill" %>
