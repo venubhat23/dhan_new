@@ -446,10 +446,20 @@
           </li>
         <% end %>
 
-
-
-
-
+        <!-- Create Booking -->
+        <% if current_user.has_sidebar_permission?('bookings') %>
+          <li class="nav-item">
+            <%= link_to new_admin_booking_path, class: "nav-link-modern #{'active' if current_page?(new_admin_booking_path)}" do %>
+              <div class="nav-icon-modern">
+                <div class="icon-bg gradient-green">
+                  <i class="bi bi-cart-plus-fill"></i>
+                </div>
+              </div>
+              <span class="nav-text">Create Booking</span>
+              <div class="nav-indicator"></div>
+            <% end %>
+          </li>
+        <% end %>
       </ul>
     </div>
 
@@ -476,7 +486,7 @@
         <!-- Bookings -->
         <% if current_user.has_sidebar_permission?('bookings') %>
           <li class="nav-item">
-            <%= link_to admin_bookings_path, class: "nav-link-modern #{'active' if request.path.include?('/admin/bookings') || request.path.include?('/admin/orders')}" do %>
+            <%= link_to admin_bookings_path, class: "nav-link-modern #{'active' if (request.path.include?('/admin/bookings') && !current_page?(new_admin_booking_path)) || request.path.include?('/admin/orders')}" do %>
               <div class="nav-icon-modern">
                 <div class="icon-bg gradient-teal">
                   <i class="bi bi-cart-check-fill"></i>
