@@ -141,6 +141,44 @@ has_many :pending_amounts, dependent: :destroy
     email.present? && !placeholder_email?
   end
 
+  # Email + delivery address to prefill on a new booking, as
+  # { customer_id => { email:, address: } }. Uses the customer record first, then
+  # the saved address book / shipping address, then their latest booking that had
+  # one. Batched, since the customer search calls it for a whole result list.
+  def self.booking_contacts_for(customers)
+    customers = customers.to_a
+    contacts = customers.to_h do |c|
+      [c.id, { email: (c.email if c.real_email?), address: c.address.presence }]
+    end
+
+    no_address = customers.select { |c| contacts[c.id][:address].nil? }
+    if no_address.any?
+      saved = CustomerAddress.where(customer_id: no_address.map(&:id)).where.not(address: [nil, ''])
+                             .sort_by { |a| [a.is_default ? 0 : 1, -a.id] }.group_by(&:customer_id)
+      no_address.each do |c|
+        a = saved[c.id]&.first
+        full = [a.address, a.landmark, a.city, a.state, a.pincode].compact_blank.join(', ') if a
+        contacts[c.id][:address] = full || c.shipping_address.presence
+      end
+    end
+
+    { address: :delivery_address, email: :customer_email }.each do |key, column|
+      missing = contacts.select { |_, v| v[key].nil? }.keys
+      next if missing.empty?
+
+      Booking.where(customer_id: missing).where.not(column => [nil, ''])
+             .select("DISTINCT ON (customer_id) customer_id, #{column}")
+             .order(:customer_id, created_at: :desc)
+             .each do |b|
+        value = b[column]
+        next if key == :email && value.end_with?("@#{PLACEHOLDER_EMAIL_DOMAIN}")
+        contacts[b.customer_id][key] = value
+      end
+    end
+
+    contacts
+  end
+
   # The linked User account used for mobile-app / web login. Matched by email
   # when the customer has a real one, otherwise by mobile number (mobile login
   # is supported, and customers imported without an email are keyed by mobile).

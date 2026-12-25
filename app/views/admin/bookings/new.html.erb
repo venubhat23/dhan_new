@@ -214,11 +214,11 @@
                     <i class="bi bi-flag me-1"></i>Status/Stage <span class="text-danger">*</span>
                   </label>
                   <%= f.select :status,
-                      options_for_select([['Select Status', '']] + Booking.status_options, Booking::DEFAULT_STATUS),
+                      (@selected_store ? options_for_select([[Booking.status_label('delivered'), 'delivered']], 'delivered') : options_for_select([['Select Status', '']] + Booking.status_options, Booking::DEFAULT_STATUS)),
                       {},
                       { class: 'form-select', required: true, id: 'booking_status' } %>
                   <div class="form-text">
-                    <small><i class="bi bi-info-circle me-1"></i>Current booking status for tracking</small>
+                    <small><i class="bi bi-info-circle me-1"></i><%= @selected_store ? 'Store bookings are always saved as Delivered' : 'Current booking status for tracking' %></small>
                   </div>
 
                   <!-- Status Preview -->
@@ -255,7 +255,7 @@
                   <div class="input-group">
                     <%= f.date_field :expected_delivery_date,
                         class: 'form-control',
-                        value: (@booking.expected_delivery_date || Date.current).strftime('%Y-%m-%d'),
+                        value: @booking.expected_delivery_date&.strftime('%Y-%m-%d'),
                         id: 'expected_delivery_date_field' %>
                     <button type="button" class="btn btn-outline-secondary" title="Clear delivery date"
                             onclick="document.getElementById('expected_delivery_date_field').value = ''">
@@ -263,7 +263,7 @@
                     </button>
                   </div>
                   <div class="form-text">
-                    <small><i class="bi bi-info-circle me-1"></i>Defaults to today; clear it to leave the delivery date unset</small>
+                    <small><i class="bi bi-info-circle me-1"></i>Leave empty if not decided yet, or select a delivery date</small>
                   </div>
                 </div>
 
@@ -297,16 +297,16 @@
                 <div class="col-md-6">
                   <label class="form-label" for="paymentStatusSelect">Payment Received</label>
                   <%= f.select :payment_status,
-                      options_for_select([
+                      (@selected_store ? options_for_select([['Paid', 'paid']], 'paid') : options_for_select([
                         ['Unpaid', 'unpaid'],
                         ['Partially Paid', 'partially_paid'],
                         ['Paid', 'paid']
-                      ], 'unpaid'),
+                      ], 'unpaid')),
                       {},
                       { class: "form-select", id: "paymentStatusSelect" } %>
                   <div class="form-text">
                     <i class="bi bi-info-circle me-1"></i>
-                    Choose whether payment has been fully received, partially received, or not yet received
+                    <%= @selected_store ? 'Store bookings are always saved as Paid' : 'Choose whether payment has been fully received, partially received, or not yet received' %>
                   </div>
                 </div>
 
@@ -1548,6 +1548,8 @@ function updateHighlightedItem(items) {
   }
 }
 
+let autofilledAddress = ''; // address last filled in from a selected customer
+
 function selectCustomer(customerId, customerName, customerMobile, customerEmail, customerAddress) {
   document.getElementById('selected_customer_id').value = customerId;
   document.getElementById('customerSearchInput').style.display = 'none';
@@ -1560,9 +1562,13 @@ function selectCustomer(customerId, customerName, customerMobile, customerEmail,
   document.getElementById('booking_customer_name').value = customerName;
   document.getElementById('booking_customer_phone').value = customerMobile;
   document.getElementById('booking_customer_email').value = customerEmail || '';
-  if (customerAddress) {
-    document.getElementById('booking_delivery_address').value = customerAddress;
+  // Load this customer's address. If they have none, drop the previous
+  // customer's autofilled address but keep anything typed by hand.
+  const addressField = document.getElementById('booking_delivery_address');
+  if (customerAddress || addressField.value === autofilledAddress) {
+    addressField.value = customerAddress || '';
   }
+  autofilledAddress = customerAddress || '';
 
   hideCustomerDropdown();
   showNotification('Selected customer: ' + customerName, 'success');
@@ -2041,8 +2047,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const preId = <%= @preselected_customer.id %>;
     const preName = <%= raw @preselected_customer.display_name.to_json %>;
     const preMobile = <%= raw @preselected_customer.mobile.to_json %>;
-    const preEmail = <%= raw (@preselected_customer.email || '').to_json %>;
-    const preAddress = <%= raw (@preselected_customer.respond_to?(:address) ? @preselected_customer.address.to_s : '').to_json %>;
+    const preEmail = <%= raw @booking.customer_email.to_s.to_json %>;
+    const preAddress = <%= raw @booking.delivery_address.to_s.to_json %>;
 
     document.getElementById('selected_customer_id').value = preId;
     const nameField = document.getElementById('booking_customer_name');
@@ -2053,6 +2059,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (phoneField) phoneField.value = preMobile;
     if (emailField) emailField.value = preEmail;
     if (preAddress && addressField && !addressField.value) addressField.value = preAddress;
+    autofilledAddress = preAddress;
   })();
   <% end %>
 

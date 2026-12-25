@@ -185,7 +185,9 @@ class Admin::BookingsController < Admin::ApplicationController
       @booking.customer_id = @preselected_customer.id
       @booking.customer_name = @preselected_customer.display_name
       @booking.customer_phone = @preselected_customer.mobile
-      @booking.customer_email = @preselected_customer.email
+      contact = Customer.booking_contacts_for([@preselected_customer])[@preselected_customer.id]
+      @booking.customer_email = contact[:email]
+      @booking.delivery_address = contact[:address]
       if @preselected_customer.is_b2b?
         @booking.is_b2b = true
         @booking.gstin  = @preselected_customer.gst_no
@@ -268,6 +270,14 @@ class Admin::BookingsController < Admin::ApplicationController
     @payment_status_from_form = params[:booking][:payment_status]
     Rails.logger.info "Payment status from form: #{@payment_status_from_form}"
 
+    # Store bookings are over-the-counter sales: always created Paid + Delivered,
+    # whatever the form sent.
+    if @booking.store_booking?
+      @booking.status = :delivered
+      @booking.payment_status = :paid
+      @payment_status_from_form = 'paid'
+    end
+
     # Validate stock availability before saving
     unless validate_stock_availability(@booking)
       @selected_store = Store.active.find_by(id: @booking.store_id) if @booking.store_id.present?
@@ -314,7 +324,7 @@ class Admin::BookingsController < Admin::ApplicationController
       end
 
       # Convert to order if payment is received
-      if @booking.payment_status_paid? && params[:create_order] == '1'
+      if @booking.payment_status_paid? && params[:create_order] == '1' && @booking.respond_to?(:convert_to_order!)
         @booking.convert_to_order!
       end
 
@@ -935,14 +945,15 @@ class Admin::BookingsController < Admin::ApplicationController
         Customer.order(:full_name).limit(30)
       end
 
+    contacts = Customer.booking_contacts_for(@customers)
     render json: @customers.map { |c|
       {
         id: c.id,
         text: "#{c.display_name} - #{c.mobile}",
         name: c.display_name,
-        email: c.email,
+        email: contacts[c.id][:email],
         phone: c.mobile,
-        address: c.address,
+        address: contacts[c.id][:address],
         is_b2b: c.is_b2b,
         gst_no: c.gst_no
       }
