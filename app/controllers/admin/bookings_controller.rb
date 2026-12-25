@@ -665,6 +665,33 @@ class Admin::BookingsController < Admin::ApplicationController
     end
   end
 
+  # Bulk "Mark as Delivered" from the same checkboxes. Same per-booking effect as
+  # mark_delivered; delivered/cancelled/returned/refunded ones are skipped.
+  def bulk_mark_delivered
+    ids = Array(params[:booking_ids]).reject(&:blank?)
+    scope = current_user.franchise? ? Booking.where(user_id: current_user.id) : Booking.all
+
+    updated = 0
+    failures = []
+    scope.where(id: ids).find_each do |booking|
+      next unless booking.can_mark_delivered?
+
+      booking.mark_as_delivered!
+      updated += 1
+    rescue => e
+      failures << "##{booking.booking_number} (#{e.message})"
+    end
+
+    if failures.any?
+      redirect_to admin_bookings_path(list_state_params),
+                  alert: "Marked #{updated} booking(s) as delivered. Failed: #{failures.join(', ')}"
+    elsif updated.zero?
+      redirect_to admin_bookings_path(list_state_params), alert: 'None of the selected bookings can be marked as delivered.'
+    else
+      redirect_to admin_bookings_path(list_state_params), notice: "Marked #{updated} booking(s) as delivered."
+    end
+  end
+
   def update_delivery_charge
     new_charge = params[:shipping_charges].to_s.gsub(/\s+/, '').to_f
     new_charge = 0 if new_charge < 0

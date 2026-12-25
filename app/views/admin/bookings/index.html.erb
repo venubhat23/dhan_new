@@ -430,8 +430,13 @@
       <div id="bulkPaidBar" class="align-items-center gap-2 px-3 py-2 bg-success-subtle border border-success rounded-pill shadow"
            style="display: none; position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 2000;">
         <span class="small fw-semibold"><span id="bulkPaidCount">0</span> selected</span>
-        <button type="submit" form="bulkPaidForm" class="btn btn-success btn-sm">
-          <i class="bi bi-check-circle me-1"></i>Mark Selected as Paid
+        <button type="submit" form="bulkPaidForm" class="btn btn-success btn-sm" id="bulkPaidBtn">
+          <i class="bi bi-check-circle me-1"></i>Mark as Paid (<span class="bulk-n">0</span>)
+        </button>
+        <button type="submit" form="bulkPaidForm" class="btn btn-primary btn-sm" id="bulkDeliveredBtn"
+                formaction="<%= bulk_mark_delivered_admin_bookings_path %>"
+                data-turbo-confirm="Mark the selected bookings as delivered?">
+          <i class="bi bi-truck me-1"></i>Mark as Delivered (<span class="bulk-n">0</span>)
         </button>
         <button type="button" class="btn btn-link btn-sm text-secondary" onclick="document.querySelectorAll('.bulk-paid-checkbox, #bulkPaidSelectAll').forEach(cb => { cb.checked = false; }); window.refreshBulkPaid?.();">Clear</button>
       </div>
@@ -440,7 +445,7 @@
           <thead class="table-light">
             <tr>
               <th class="border-0" style="width: 1%;">
-                <input class="form-check-input" type="checkbox" id="bulkPaidSelectAll" title="Select all unpaid bookings on this page">
+                <input class="form-check-input" type="checkbox" id="bulkPaidSelectAll" title="Select all unpaid or undelivered bookings on this page">
               </th>
               <th class="border-0 fw-semibold">Booking Details</th>
               <th class="border-0 fw-semibold">Customer & Delivery Date</th>
@@ -453,12 +458,16 @@
             <% @bookings.each do |booking| %>
               <tr class="<%= 'franchise-booking' if booking.user&.franchise? %>">
                 <td class="align-middle">
-                  <%# Every row gets a box; already paid/refunded ones are shown disabled. %>
-                  <% if booking.payment_status_paid? || booking.payment_status_refunded? %>
-                    <input class="form-check-input" type="checkbox" checked disabled title="Already paid">
+                  <%# Every row gets a box; ones with nothing left to pay or deliver are shown disabled. %>
+                  <% payable = !(booking.payment_status_paid? || booking.payment_status_refunded?) %>
+                  <% deliverable = booking.can_mark_delivered? %>
+                  <% if !payable && !deliverable %>
+                    <input class="form-check-input" type="checkbox" checked disabled title="Nothing left to update">
                   <% else %>
                     <input class="form-check-input bulk-paid-checkbox" type="checkbox" name="booking_ids[]"
-                           value="<%= booking.id %>" form="bulkPaidForm" title="Select for bulk Mark as Paid">
+                           value="<%= booking.id %>" form="bulkPaidForm"
+                           data-payable="<%= payable %>" data-deliverable="<%= deliverable %>"
+                           title="Select for bulk Mark as Paid / Delivered">
                   <% end %>
                 </td>
                 <td class="align-middle">
@@ -2475,7 +2484,7 @@ td .d-flex.gap-2 {
 </script>
 
 <script>
-  // Bulk Mark as Paid checkboxes. Delegated on document (bound once) so it works
+  // Bulk Mark as Paid / Delivered checkboxes. Delegated on document (bound once) so it works
   // on full loads and Turbo visits alike, and always sees the current rows.
   if (!window.bulkPaidBound) {
     window.bulkPaidBound = true;
@@ -2490,6 +2499,14 @@ td .d-flex.gap-2 {
       if (bar) bar.style.display = checked > 0 ? 'flex' : 'none';
       const count = document.getElementById('bulkPaidCount');
       if (count) count.textContent = checked;
+      // Each button counts only the ticked rows it applies to.
+      [['bulkPaidBtn', 'payable'], ['bulkDeliveredBtn', 'deliverable']].forEach(([id, flag]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        const n = document.querySelectorAll(`.bulk-paid-checkbox[data-${flag}="true"]:checked`).length;
+        btn.querySelector('.bulk-n').textContent = n;
+        btn.disabled = n === 0;
+      });
       const selectAll = document.getElementById('bulkPaidSelectAll');
       if (selectAll) {
         selectAll.checked = all.length > 0 && all.every(cb => cb.checked);

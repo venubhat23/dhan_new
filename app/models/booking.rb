@@ -570,8 +570,13 @@ class Booking < ApplicationRecord
     mark_as_shipped!
   end
 
+  # Still open, i.e. not already delivered and not cancelled/returned/refunded.
+  def can_mark_delivered?
+    %w[delivered cancelled returned refund].exclude?(status)
+  end
+
   def mark_as_delivered!
-    return if delivered? || %w[cancelled returned refund].include?(status)
+    return unless can_mark_delivered?
 
     update!(
       status: :delivered,

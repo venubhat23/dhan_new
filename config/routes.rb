@@ -289,6 +289,7 @@ Rails.application.routes.draw do
         get :due_deliveries
         get :store_booking
         post :bulk_mark_paid
+        post :bulk_mark_delivered
         # Status filters
         get :pending
         get :confirmed
