@@ -421,6 +421,7 @@
     <% if @bookings.any? %>
       <%# Checkboxes in the rows point at this form via form="bulkPaidForm" (rows already hold button_to forms, which can't nest). %>
       <%= form_with url: bulk_mark_paid_admin_bookings_path, method: :post, local: true, id: "bulkPaidForm",
+                    authenticity_token: form_authenticity_token, # session-wide: the per-form token fails on the Delivered button's formaction
                     data: { turbo_confirm: "Mark the selected bookings as fully paid?" } do %>
         <% list_state.each do |key, value| %>
           <%= hidden_field_tag "list_state[#{key}]", value %>
