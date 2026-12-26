@@ -1,0 +1,34 @@
+<%# Barcode Scanner Input %>
+<div class="card border-0 shadow-sm mb-3" id="barcodeScanSection">
+  <div class="card-body py-2">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-6">
+        <label class="form-label form-label-sm mb-1 text-muted fw-semibold"><i class="bi bi-qr-code-scan me-1"></i>Scan / Type Barcode</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+          <input type="text" class="form-control" id="barcodeInput" placeholder="Scan barcode or type barcode number and press Enter..." autocomplete="off" autofocus>
+          <button class="btn btn-outline-secondary d-none" type="button" id="cameraBtn" onclick="openBarcodeCamera()" title="Scan with camera">
+            <i class="bi bi-camera"></i>
+          </button>
+        </div>
+        <div id="barcodeFeedback" class="mt-1" style="min-height:18px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%# Camera QR Scanner Modal %>
+<div class="modal fade" id="cameraModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-camera me-1"></i>Scan Barcode with Camera</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="stopCamera()"></button>
+      </div>
+      <div class="modal-body text-center p-2">
+        <div id="cameraReader" style="width:100%;"></div>
+        <small class="text-muted">Point camera at the product QR code</small>
+      </div>
+    </div>
+  </div>
+</div>

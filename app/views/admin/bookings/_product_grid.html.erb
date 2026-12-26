@@ -79,7 +79,7 @@
               <span class="pcard-discount"><%= ((product.price - product.discount_price) * 100 / product.price).round %>% OFF</span>
             <% end %>
 
-            <%= link_to edit_admin_product_path(product), class: "pcard-edit", title: "Edit product", target: "_blank" do %>
+            <%= link_to polymorphic_path([:edit, controller_path.start_with?('store_admin/') ? :store_admin : :admin, product]), class: "pcard-edit", title: "Edit product", target: "_blank" do %>
               <i class="bi bi-pencil"></i>
             <% end %>
           </div>

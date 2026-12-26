@@ -23,6 +23,7 @@ Rails.application.routes.draw do
       collection do
         get :search_products
         get :search_customers
+        get :product_picker
         get :realtime_data
         post :bulk_mark_paid
         get :pending

@@ -1,5 +1,11 @@
 <%# Inline scripts here (top-level let / DOMContentLoaded) only work on a full page load — make Turbo do one. %>
 <% content_for :head do %><meta name="turbo-visit-control" content="reload"><% end %>
+<%# Shared by /admin/bookings/new and /store_admin/bookings/new. In the store login the
+    store is fixed to the user's own store, and every link/AJAX call stays in that area. %>
+<%
+  store_login = controller_path.start_with?('store_admin/')
+  area = store_login ? :store_admin : :admin
+%>
 <%# Floating Toggle Buttons %>
 <div class="position-fixed" style="top: 90px; right: 20px; z-index: 1050;">
   <div class="d-flex gap-2">
@@ -37,7 +43,9 @@
       <div class="small text-muted">
         Products below and the stock deduction are limited to this store's inventory.
         Enter the customer details, build the cart, and complete the booking as usual.
-        <%= link_to "Change store", store_booking_admin_bookings_path, class: "fw-semibold text-decoration-none ms-1" %>
+        <% unless store_login %>
+          <%= link_to "Change store", store_booking_admin_bookings_path, class: "fw-semibold text-decoration-none ms-1" %>
+        <% end %>
       </div>
     </div>
   </div>
@@ -63,6 +71,8 @@
     <i class="bi bi-check-circle-fill fs-4"></i>
   </div>
 </div>
+
+<%= render 'store_admin/bookings/barcode_scan' if store_login %>
 
 <%# Search and Filters %>
 <div class="card border-0 shadow-sm mb-3" id="searchSection">
@@ -103,7 +113,7 @@
   <div class="card border-0 shadow-sm">
     <div class="card-body pt-3">
       <div id="productGrid" data-loading="0">
-        <%= render partial: 'product_grid', locals: { products: @products, store_id: @selected_store&.id, variant_stock: @variant_stock || {} } %>
+        <%= render partial: 'admin/bookings/product_grid', locals: { products: @products, store_id: @selected_store&.id, variant_stock: @variant_stock || {} } %>
       </div>
     </div>
   </div>
@@ -119,7 +129,7 @@
           <h5 class="mb-0">Booking Details</h5>
         </div>
         <div class="card-body">
-          <%= form_with model: [:admin, @booking], local: true, data: { turbo: false }, html: { id: 'bookingForm' } do |f| %>
+          <%= form_with model: [area, @booking], local: true, data: { turbo: false }, html: { id: 'bookingForm' } do |f| %>
             <% if @booking.errors.any? %>
               <div class="alert alert-danger">
                 <h6><i class="bi bi-exclamation-triangle me-2"></i>Please fix the following errors:</h6>
@@ -199,6 +209,14 @@
                 </div>
 
                 <div class="col-md-4">
+                  <% if store_login %>
+                  <label class="form-label">Store</label>
+                  <%= f.hidden_field :store_id, value: @selected_store.id, id: 'store_select' %>
+                  <input type="text" class="form-control" value="<%= @selected_store.name %>" disabled>
+                  <div class="form-text">
+                    <small><i class="bi bi-shop me-1"></i>This sale is tagged to <%= @selected_store.name %> and deducts from its stock</small>
+                  </div>
+                  <% else %>
                   <label class="form-label">Store (Optional)</label>
                   <%= f.select :store_id,
                       options_for_select([['Select Store (Optional)', '']] + Store.active.map { |s| [s.display_name, s.id] }, @booking.store_id),
@@ -207,6 +225,7 @@
                   <div class="form-text">
                     <small><i class="bi bi-shop me-1"></i>Pick a store and this becomes a <strong>Store Booking</strong> — the product stock below reflects that store and the sale deducts from that store's inventory only</small>
                   </div>
+                  <% end %>
                 </div>
 
                 <div class="col-md-4">
@@ -1453,7 +1472,7 @@ function performCustomerSearch(query) {
   if (searchAbortController) searchAbortController.abort();
   searchAbortController = new AbortController();
 
-  fetch('<%= search_customers_admin_bookings_path %>?q=' + encodeURIComponent(query), {
+  fetch('<%= polymorphic_path([:search_customers, area, :bookings]) %>?q=' + encodeURIComponent(query), {
     signal: searchAbortController.signal,
     headers: { 'Accept': 'application/json' }
   })
@@ -1718,7 +1737,7 @@ function fetchProductGrid() {
   const q = document.getElementById('productSearch')?.value || '';
   const categoryId = document.getElementById('categoryFilter')?.value || '';
   const inStockOnly = document.getElementById('inStockBtn')?.classList.contains('active') ? '1' : '0';
-  const storeId = new URLSearchParams(window.location.search).get('store_id') || '';
+  const storeId = '<%= @selected_store&.id %>';
 
   const params = new URLSearchParams({ q: q, category_id: categoryId, in_stock: inStockOnly });
   if (storeId) params.set('store_id', storeId);
@@ -1726,7 +1745,7 @@ function fetchProductGrid() {
   const token = ++productGridFetchToken;
   grid.dataset.loading = '1';
 
-  fetch(`<%= product_picker_admin_bookings_path %>?${params.toString()}`, {
+  fetch(`<%= polymorphic_path([:product_picker, area, :bookings]) %>?${params.toString()}`, {
     headers: { 'X-Requested-With': 'XMLHttpRequest' }
   })
     .then(response => response.text())
@@ -1841,11 +1860,11 @@ function applyCategoryFilter() {
       dropdownCssClass: 'bk-ps-dropdown',
       selectionCssClass: 'bk-ps-selection',
       ajax: {
-        url: '<%= search_products_admin_bookings_path %>',
+        url: '<%= polymorphic_path([:search_products, area, :bookings]) %>',
         dataType: 'json',
         delay: 250,
         data: params => {
-          const storeId = new URLSearchParams(window.location.search).get('store_id') || '';
+          const storeId = '<%= @selected_store&.id %>';
           return storeId ? { q: params.term, store_id: storeId } : { q: params.term };
         },
         processResults: data => ({ results: data }),
@@ -2257,7 +2276,7 @@ if (barcodeInput) {
 
 function lookupBarcode(code) {
   barcodeFeedback.innerHTML = '<small class="text-secondary"><i class="bi bi-hourglass-split me-1"></i>Looking up...</small>';
-  fetch(`<%= admin_qr_codes_lookup_path %>?barcode=${encodeURIComponent(code)}`)
+  fetch(`<%= store_login ? store_admin_qr_codes_lookup_path : admin_qr_codes_lookup_path %>?barcode=${encodeURIComponent(code)}`)
     .then(r => r.json())
     .then(data => {
       if (data.found) {

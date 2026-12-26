@@ -9,6 +9,8 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
   LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending].freeze
 
+  INITIAL_PICKER_LIMIT = 40
+
   def index
     @bookings = store_bookings.recent
 
@@ -94,19 +96,16 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
       @booking.customer_id = @preselected_customer.id
       @booking.customer_name = @preselected_customer.display_name
       @booking.customer_phone = @preselected_customer.mobile
-      @booking.customer_email = @preselected_customer.email
+      contact = Customer.booking_contacts_for([@preselected_customer])[@preselected_customer.id]
+      @booking.customer_email = contact[:email]
+      @booking.delivery_address = contact[:address]
       if @preselected_customer.is_b2b?
         @booking.is_b2b = true
         @booking.gstin  = @preselected_customer.gst_no
       end
     end
-    @selected_store = @current_store
-    @products = products_for_picker
-    @variant_stock = variant_store_stock_map(@products)
-    @categories = Category.where(status: true).order(:name)
-    # No cap: the picker searches this list client-side, so a limit hid newer customers
-    @customers = Customer.select(:id, :full_name, :email, :mobile, :is_b2b, :gst_no).order(:full_name)
-    @store_products = @current_store.store_products_with_inventory.includes(:product_variants).by_stock_availability rescue @products
+    load_new_form(limit: INITIAL_PICKER_LIMIT)
+    render 'admin/bookings/new'
   end
 
   def create
@@ -118,7 +117,10 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
     @booking.discount_amount = params.dig(:booking, :discount_amount).to_s.gsub(/\s+/, '').to_f.clamp(0, Float::INFINITY)
     @booking.shipping_charges = params.dig(:booking, :shipping_charges).to_s.gsub(/\s+/, '').to_f.clamp(0, Float::INFINITY) if @booking.respond_to?(:shipping_charges=)
-    @payment_status_from_form = params.dig(:booking, :payment_status)
+    # Store bookings are over-the-counter sales: always created Paid + Delivered
+    # (same rule as Admin::BookingsController#create); the invoice follows as paid.
+    @booking.status = :delivered
+    @booking.payment_status = :paid
 
     unless validate_stock_availability(@booking)
       return render_new_with_errors
@@ -126,11 +128,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
     if @booking.save
       @booking.calculate_totals if @booking.respond_to?(:calculate_totals)
-      @booking.payment_status = case @payment_status_from_form
-                                when 'paid' then :paid
-                                when 'partially_paid' then :partially_paid
-                                else :unpaid
-                                end
+      @booking.payment_status = :paid
       @booking.save!
 
       invoice_notice = ''
@@ -430,29 +428,46 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     render json: { success: false, error: e.message }
   end
 
+  # Same JSON as Admin::BookingsController#search_products, with this store's stock.
   def search_products
-    q = params[:q].to_s.strip
-    # Every typed word must appear in the name (or SKU), in any order.
-    products = q.split.inject(Product.active) do |scope, word|
-      term = "%#{ActiveRecord::Base.sanitize_sql_like(word)}%"
-      scope.where('name ILIKE ? OR sku ILIKE ?', term, term)
-    end.limit(15)
+    products = products_for_picker(q: params[:q], limit: 10)
     render json: products.map { |p|
-      store_stock = @current_store.available_stock_for(p.id)
-      { id: p.id, text: "#{p.name} - #{p.try(:formatted_selling_price) || p.price}", name: p.name, sku: p.sku,
-        price: p.price.to_f, store_stock: store_stock.to_f, stock: store_stock.to_f, unit_type: p.unit_type,
-        has_variants: p.has_multiple_quantities?,
-        variants: p.has_multiple_quantities? ? p.product_variants.order(:display_order, :weight).map { |v|
-          { id: v.id, label: "#{v.weight} #{v.unit}", price: v.selling_price.to_f, stock: v.available_stock.to_f }
-        } : [] }
+      {
+        id: p.id,
+        text: "#{p.name} - #{p.formatted_selling_price}",
+        name: p.name,
+        price: p.selling_price,
+        stock: p.total_batch_stock,
+        stock_status: p.stock_status_enhanced,
+        stock_status_text: p.stock_status_text_enhanced,
+        out_of_stock: p.out_of_stock?,
+        low_stock: p.low_stock?,
+        minimum_threshold: p.minimum_stock_threshold,
+        image_url: p.main_image ? url_for(p.main_image) : nil
+      }
     }
   end
 
+  # AJAX product grid for the New Booking picker (search / category / in-stock).
+  def product_picker
+    products = products_for_picker(q: params[:q], category_id: params[:category_id],
+                                   in_stock_only: params[:in_stock] == '1', limit: 60).to_a
+    render partial: 'admin/bookings/product_grid',
+           locals: { products: products, store_id: @current_store.id, variant_stock: variant_store_stock_map(products) },
+           layout: false
+  end
+
   def search_customers
-    q = params[:q].to_s
-    customers = Customer.where('full_name ILIKE ? OR email ILIKE ? OR mobile ILIKE ?', "%#{q}%", "%#{q}%", "%#{q}%").limit(10)
+    q = params[:q].to_s.strip
+    customers = Customer.order(:full_name).limit(30)
+    if q.present?
+      term = "%#{ActiveRecord::Base.sanitize_sql_like(q)}%"
+      customers = customers.where('full_name ILIKE ? OR email ILIKE ? OR mobile ILIKE ?', term, term, term)
+    end
+    contacts = Customer.booking_contacts_for(customers)
     render json: customers.map { |c|
-      { id: c.id, text: "#{c.display_name} - #{c.mobile}", name: c.display_name, email: c.email, phone: c.mobile, address: c.address }
+      { id: c.id, text: "#{c.display_name} - #{c.mobile}", name: c.display_name, email: contacts[c.id][:email],
+        phone: c.mobile, address: contacts[c.id][:address], is_b2b: c.is_b2b, gst_no: c.gst_no }
     }
   end
 
@@ -464,12 +479,18 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     redirect_to store_admin_bookings_path, alert: 'Booking not found for this store.'
   end
 
-  def render_new_with_errors
+  # Everything the shared New Booking page (admin/bookings/new) needs.
+  def load_new_form(limit: nil)
+    @from_store = true
     @selected_store = @current_store
-    @products = products_for_picker
-    @customers = Customer.all.order(:full_name)
+    @products = products_for_picker(limit: limit).to_a
+    @variant_stock = variant_store_stock_map(@products)
     @categories = Category.where(status: true).order(:name)
-    render :new, status: :unprocessable_entity
+  end
+
+  def render_new_with_errors
+    load_new_form
+    render 'admin/bookings/new', status: :unprocessable_entity
   end
 
   def apply_named_status_transition(new_status)
@@ -515,7 +536,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     }
   end
 
-  def products_for_picker
+  def products_for_picker(q: nil, category_id: nil, in_stock_only: false, limit: nil)
     sid = @current_store.id.to_i
 
     # `cached_stock` must match Store#available_stock_for — the same figure the
@@ -531,10 +552,18 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
                 "WHERE si.product_id = products.id AND si.store_id = #{sid})"
     effective = "COALESCE(#{inv_sum}, #{batch_sum})"
 
-    Product.active
-           .includes(:category, :product_variants, image_attachment: :blob, additional_images_attachments: :blob)
-           .select("products.*, #{effective} AS cached_stock")
-           .order(Arel.sql("CASE WHEN #{effective} > 0 THEN 0 ELSE 1 END ASC, products.name ASC"))
+    scope = Product.active
+                   .includes(:category, :product_variants, image_attachment: :blob, additional_images_attachments: :blob)
+                   .select("products.*, #{effective} AS cached_stock")
+                   .order(Arel.sql("CASE WHEN #{effective} > 0 THEN 0 ELSE 1 END ASC, products.name ASC"))
+    # Every typed word must appear in the name (or SKU), in any order.
+    q.to_s.split.each do |word|
+      term = "%#{ActiveRecord::Base.sanitize_sql_like(word)}%"
+      scope = scope.where('products.name ILIKE ? OR products.sku ILIKE ?', term, term)
+    end
+    scope = scope.where(category_id: category_id) if category_id.present?
+    scope = scope.where("#{effective} > 0") if in_stock_only
+    limit ? scope.limit(limit) : scope
   end
 
   # Per-variant on-hand for THIS store, for every variant product on the
@@ -782,7 +811,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
       :customer_id, :customer_name, :customer_email, :customer_phone,
       :payment_method, :payment_status, :discount_amount, :shipping_charges, :notes,
       :delivery_address, :cash_received, :change_amount, :status, :store_id,
-      :booking_date, :is_b2b, :gstin,
+      :booking_date, :expected_delivery_date, :is_b2b, :gstin,
       booking_items_attributes: [:id, :product_id, :product_variant_id, :quantity, :price, :discount_type, :discount_value, :_destroy]
     )
   end

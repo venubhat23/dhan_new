@@ -57,7 +57,8 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
       gstin: bp[:gstin].presence || (customer&.gst_no if customer&.try(:is_b2b)),
       payment_method: bp[:payment_method].presence || 'cash',
       booking_date: bp[:booking_date].presence || Time.current,
-      status: Booking::DEFAULT_STATUS,
+      # Store bookings are over-the-counter sales: always Paid + Delivered.
+      status: bp[:store_id].present? ? :delivered : Booking::DEFAULT_STATUS,
       user_id: current_admin.id,
       booked_by: bp[:store_id].present? ? 'store' : 'mobile_api'
     )
@@ -75,7 +76,7 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
     ActiveRecord::Base.transaction do
       booking.save!
       booking.calculate_totals
-      booking.payment_status = bp[:payment_status].to_s == 'paid' ? :paid : :unpaid
+      booking.payment_status = booking.store_booking? || bp[:payment_status].to_s == 'paid' ? :paid : :unpaid
       booking.paid_via = bp[:paid_via] if booking.payment_status_paid? && Booking::PAID_VIA_OPTIONS.key?(bp[:paid_via].to_s)
       booking.save!
     end
