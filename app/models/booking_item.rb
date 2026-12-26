@@ -107,7 +107,15 @@ class BookingItem < ApplicationRecord
     retargeted = persisted? && (product_id_changed? || product_variant_id_changed?)
     return if persisted? && !quantity_changed? && !retargeted
 
-    available_stock = central_variant_line? ? product_variant.available_stock.to_f : stock_batches_scope.sum(:quantity_remaining)
+    available_stock =
+      if booking_store_id.present?
+        # Same figure the picker shows (store_inventories row first, batches as fallback).
+        booking.store.available_stock_for(product_id, (product_variant_id if product.has_multiple_quantities?)).to_f
+      elsif central_variant_line?
+        product_variant.available_stock.to_f
+      else
+        stock_batches_scope.sum(:quantity_remaining)
+      end
 
     if persisted? && quantity_changed? && !retargeted
       available_stock += quantity_was
@@ -141,7 +149,7 @@ class BookingItem < ApplicationRecord
 
     new_stock = stock_batches_scope.reload.sum(:quantity_remaining)
     product.update_column(:stock, product.total_batch_stock)
-    sync_store_inventory_row
+    adjust_store_inventory(-quantity.to_f)
     adjust_variant_stock(-quantity.to_f)
 
     store_note = booking_store_id.present? ? " at #{booking.store.name}" : ''
@@ -201,7 +209,7 @@ class BookingItem < ApplicationRecord
 
     new_stock = stock_batches_scope.reload.sum(:quantity_remaining)
     product.update_column(:stock, product.total_batch_stock)
-    sync_store_inventory_row
+    adjust_store_inventory(-quantity_difference.to_f)
     adjust_variant_stock(-quantity_difference.to_f)
 
     # Create stock movement record for the change
@@ -264,7 +272,7 @@ class BookingItem < ApplicationRecord
 
     new_stock = stock_batches_scope.reload.sum(:quantity_remaining)
     product.update_column(:stock, product.total_batch_stock)
-    sync_store_inventory_row
+    adjust_store_inventory(quantity.to_f)
     adjust_variant_stock(quantity.to_f)
 
     product.stock_movements.create!(
@@ -284,21 +292,32 @@ class BookingItem < ApplicationRecord
     booking&.store_id
   end
 
-  # When a booking is tied to a store, keep that store's store_inventories row
-  # (the overlay Store#available_stock_for and the store-inventory screen read
-  # from when a row exists) in step with the store's active batch on-hand —
-  # mirroring StoreAdmin::ProductsController#carry_product_at_store. No-op when
-  # the store has no row for this product, since the batch-sum fallback is
-  # already correct in that case. Only the product-level row is touched here,
-  # matching what the batch allocation above actually changes.
-  def sync_store_inventory_row
-    return unless booking_store_id.present?
+  # A store booking moves that store's store_inventories row(s) by the quantity
+  # sold/returned. The row, not the batches, is the store's on-hand figure when
+  # one exists (Store#available_stock_for) and is often higher than its batches,
+  # so it must move by the delta rather than be reset to the batch total.
+  # No-op without a row: the batches moved above are the figure then.
+  def adjust_store_inventory(delta)
+    return if booking_store_id.blank? || delta.zero?
 
-    row = StoreInventory.find_by(store_id: booking_store_id, product_id: product.id, product_variant_id: nil)
-    return unless row
+    rows = StoreInventory.where(store_id: booking_store_id, product_id: product_id)
+    variant_rows = rows.where(product_variant_id: product_variant_id) if product_variant_id.present? && product.has_multiple_quantities?
+    rows = variant_rows if variant_rows&.exists?
+    rows = rows.order(Arel.sql('product_variant_id NULLS FIRST'), :id).to_a
+    return if rows.empty?
 
-    on_hand = product.stock_batches.active.where(store_id: booking_store_id).sum(:quantity_remaining)
-    row.update_column(:quantity, [on_hand, 0].max)
+    if delta.positive?
+      rows.first.update_column(:quantity, rows.first.quantity + delta)
+      return
+    end
+
+    to_take = -delta
+    rows.each do |row|
+      taken = [to_take, [row.quantity, 0].max].min
+      row.update_column(:quantity, row.quantity - taken) if taken.positive?
+      to_take -= taken
+      break unless to_take.positive?
+    end
   end
 
   # A central (no store) sale of a specific variant. The variant's own

@@ -186,15 +186,17 @@
     <!-- Real-time Status -->
     <div class="d-flex align-items-center gap-2">
     </div>
-    <%= link_to quick_new_admin_customers_path, class: "btn btn-success" do %>
+    <%= link_to polymorphic_path([:quick_new, booking_area, :customers]), class: "btn btn-success" do %>
       <i class="bi bi-person-plus me-1"></i>
       Booking with Customer Creation
     <% end %>
-    <%= link_to store_booking_admin_bookings_path, class: "btn btn-warning text-dark" do %>
-      <i class="bi bi-shop-window me-1"></i>
-      New Store Booking
+    <% if booking_area == :admin %>
+      <%= link_to store_booking_admin_bookings_path, class: "btn btn-warning text-dark" do %>
+        <i class="bi bi-shop-window me-1"></i>
+        New Store Booking
+      <% end %>
     <% end %>
-    <%= link_to new_admin_booking_path, class: "btn btn-primary" do %>
+    <%= link_to new_polymorphic_path([booking_area, :booking]), class: "btn btn-primary" do %>
       <i class="bi bi-plus-lg me-1"></i>
       Create New Booking
     <% end %>
@@ -300,7 +302,7 @@
   <div class="card-header bg-transparent border-0 pb-0">
     <!-- Enhanced Filters Bar -->
     <div class="filters-container bg-light rounded-3 p-3 mb-3">
-      <%= form_with url: admin_bookings_path, method: :get, local: true, class: "filter-form" do |form| %>
+      <%= form_with url: polymorphic_path([booking_area, :bookings]), method: :get, local: true, class: "filter-form" do |form| %>
         <div class="row g-2 align-items-end flex-nowrap">
           <!-- Customer Filter -->
           <div class="col">
@@ -379,13 +381,13 @@
               .pay-sort-group .btn.pay-sort-active { box-shadow: inset 0 0 0 2px rgba(255,255,255,.85); text-decoration: underline; }
             </style>
             <div class="btn-group btn-group-sm pay-sort-group" role="group">
-              <%= link_to 'FP', admin_bookings_path(sort_base.merge(pay_sort: 'fp')),
+              <%= link_to 'FP', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'fp')),
                     class: "btn btn-sm btn-success fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'fp'}",
                     title: 'Paid at bottom (unpaid first)' %>
-              <%= link_to 'FUP', admin_bookings_path(sort_base.merge(pay_sort: 'fup')),
+              <%= link_to 'FUP', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'fup')),
                     class: "btn btn-sm btn-danger fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'fup'}",
                     title: 'Unpaid at bottom (paid first)' %>
-              <%= link_to 'RST', admin_bookings_path(sort_base),
+              <%= link_to 'RST', polymorphic_path([booking_area, :bookings], sort_base),
                     class: 'btn btn-sm btn-secondary fw-semibold py-0 px-2',
                     title: 'Reset to default order' %>
             </div>
@@ -397,7 +399,7 @@
               <%= form.submit "Apply", class: "btn btn-primary btn-sm px-3 shadow-sm d-none" %>
               <% active_filter = params[:search].present? || params[:status].present? || params[:customer_id].present? || params[:b2b].present? || params[:payment_status].present? || params[:delivery_pending].present? %>
               <% if active_filter %>
-                <%= link_to admin_bookings_path, class: "btn btn-outline-secondary btn-sm px-3 shadow-sm", title: "Clear all filters" do %>
+                <%= link_to polymorphic_path([booking_area, :bookings]), class: "btn btn-outline-secondary btn-sm px-3 shadow-sm", title: "Clear all filters" do %>
                   <i class="bi bi-arrow-clockwise me-1"></i>Reset
                 <% end %>
               <% end %>
@@ -420,7 +422,7 @@
   <div class="card-body p-0">
     <% if @bookings.any? %>
       <%# Checkboxes in the rows point at this form via form="bulkPaidForm" (rows already hold button_to forms, which can't nest). %>
-      <%= form_with url: bulk_mark_paid_admin_bookings_path, method: :post, local: true, id: "bulkPaidForm",
+      <%= form_with url: polymorphic_path([:bulk_mark_paid, booking_area, :bookings]), method: :post, local: true, id: "bulkPaidForm",
                     authenticity_token: form_authenticity_token, # session-wide: the per-form token fails on the Delivered button's formaction
                     data: { turbo_confirm: "Mark the selected bookings as fully paid?" } do %>
         <% list_state.each do |key, value| %>
@@ -435,7 +437,7 @@
           <i class="bi bi-check-circle me-1"></i>Mark as Paid (<span class="bulk-n">0</span>)
         </button>
         <button type="submit" form="bulkPaidForm" class="btn btn-primary btn-sm" id="bulkDeliveredBtn"
-                formaction="<%= bulk_mark_delivered_admin_bookings_path %>"
+                formaction="<%= polymorphic_path([:bulk_mark_delivered, booking_area, :bookings]) %>"
                 data-turbo-confirm="Mark the selected bookings as delivered?">
           <i class="bi bi-truck me-1"></i>Mark as Delivered (<span class="bulk-n">0</span>)
         </button>
@@ -591,7 +593,7 @@
                       <div class="d-flex gap-1 mt-1">
                         <button type="button" class="btn btn-sm btn-warning text-dark fw-medium py-0 px-2 text-nowrap"
                                 onclick="openBookingPaymentModal(this)"
-                                data-url="<%= partial_payment_admin_booking_path(booking) %>"
+                                data-url="<%= polymorphic_path([:partial_payment, booking_area, booking]) %>"
                                 data-booking-number="<%= booking.booking_number %>"
                                 data-customer="<%= booking.customer&.display_name || booking.customer_name.presence || 'Walk-in Customer' %>"
                                 data-total="<%= (pay_invoice&.total_amount || booking.total_amount).to_f %>"
@@ -601,7 +603,7 @@
                         </button>
                         <button type="button" class="btn btn-sm btn-success fw-medium py-0 px-2 text-nowrap"
                                 onclick="openMarkPaidModal(this)"
-                                data-url="<%= mark_paid_admin_booking_path(booking) %>"
+                                data-url="<%= polymorphic_path([:mark_paid, booking_area, booking]) %>"
                                 data-booking-number="<%= booking.booking_number %>"
                                 title="Mark as Paid">
                           <i class="bi bi-check-circle me-1"></i>Mark Paid
@@ -635,7 +637,7 @@
                       <small class="text-muted ms-1">(<%= booking.payment_method_display %>)</small>
                     <% end %>
                     <% if (sr = booking.sales_receipt) %>
-                      <%= link_to admin_sales_receipt_path(sr), class: 'small ms-1 text-decoration-none', title: 'Sales Receipt', data: { turbo: false } do %><i class="bi bi-receipt"></i> <%= sr.receipt_number %><% end %>
+                      <% if booking_area == :admin %><%= link_to admin_sales_receipt_path(sr), class: 'small ms-1 text-decoration-none', title: 'Sales Receipt', data: { turbo: false } do %><i class="bi bi-receipt"></i> <%= sr.receipt_number %><% end %><% else %><span class="small ms-1"><i class="bi bi-receipt"></i> <%= sr.receipt_number %></span><% end %>
                     <% end %>
                     <% if booking.payment_status_paid? || (booking.payment_status_partially_paid? && paid_so_far > 0) %>
                       <% thanks_url = booking_payment_thanks_whatsapp_url(booking, invoice: pay_invoice) %>
@@ -654,7 +656,7 @@
                   <div class="mb-2">
                     <% if booking.has_invoice? %>
                       <% if booking.invoice_link_path %>
-                        <%= link_to booking.invoice_link_path, class: "badge bg-success-subtle text-success text-decoration-none", target: "_blank", title: "View Invoice ##{booking.display_invoice_number}" do %>
+                        <%= link_to booking.invoice_link_path.sub(%r{\A/admin/invoices/}, "/#{booking_area}/invoices/"), class: "badge bg-success-subtle text-success text-decoration-none", target: "_blank", title: "View Invoice ##{booking.display_invoice_number}" do %>
                           <i class="bi bi-receipt me-1"></i>
                           <%= booking.display_invoice_number %>
                         <% end %>
@@ -698,7 +700,7 @@
                               <% next %>
                             <% end %>
                             <li>
-                              <%= button_to update_status_admin_booking_path(booking, status: status, list_state: list_state, return_to: 'index'),
+                              <%= button_to polymorphic_path([:update_status, booking_area, booking], status: status, list_state: list_state, return_to: 'index'),
                                   method: :patch, class: "dropdown-item",
                                   form: { data: (status == 'cancelled' ? { turbo_confirm: 'Are you sure you want to cancel this order?' } : {}) } do %>
                                 <i class="bi bi-arrow-right me-2"></i>
@@ -715,10 +717,10 @@
                   <div class="d-flex gap-2 align-items-center justify-content-center">
                     <!-- Actions Icons -->
                     <div class="action-icons">
-                      <%= link_to admin_booking_path(booking, list_state: list_state), class: "action-icon view", title: "View Booking" do %>
+                      <%= link_to polymorphic_path([booking_area, booking], list_state: list_state), class: "action-icon view", title: "View Booking" do %>
                         <i class="bi bi-eye"></i>
                       <% end %>
-                      <%= link_to edit_admin_booking_path(booking, list_state: list_state), class: "action-icon edit", title: "Edit Booking" do %>
+                      <%= link_to edit_polymorphic_path([booking_area, booking], list_state: list_state), class: "action-icon edit", title: "Edit Booking" do %>
                         <i class="bi bi-pencil"></i>
                       <% end %>
                       <a href="#" class="action-icon delete" title="Delete Booking" onclick="confirmDelete(<%= booking.id %>, '<%= booking.booking_number %>', '<%= booking.customer&.display_name || 'Unknown' %>', '<%= list_state.to_query('list_state') %>')">
@@ -796,7 +798,7 @@
         </div>
         <h5 class="text-muted mb-3">No Bookings Found</h5>
         <p class="text-muted mb-4">Start creating bookings for your customers to manage orders and sales.</p>
-        <%= link_to "Create Booking", new_admin_booking_path, class: "btn btn-primary" %>
+        <%= link_to "Create Booking", new_polymorphic_path([booking_area, :booking]), class: "btn btn-primary" %>
       </div>
     <% end %>
   </div>
@@ -888,7 +890,7 @@ function confirmDelete(bookingId, bookingNumber, customerName, listStateQuery) {
     // Create a form and submit it to delete the booking
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = listStateQuery ? `/admin/bookings/${bookingId}?${listStateQuery}` : `/admin/bookings/${bookingId}`;
+    form.action = listStateQuery ? `/<%= booking_area %>/bookings/${bookingId}?${listStateQuery}` : `/<%= booking_area %>/bookings/${bookingId}`;
 
     // Add CSRF token
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -921,7 +923,7 @@ document.addEventListener('DOMContentLoaded', function() {
     width: '100%',
     minimumInputLength: 2,
     ajax: {
-      url: '<%= search_customers_admin_bookings_path %>',
+      url: '<%= polymorphic_path([:search_customers, booking_area, :bookings]) %>',
       dataType: 'json',
       delay: 250,
       cache: true,
@@ -978,7 +980,7 @@ document.addEventListener('DOMContentLoaded', function() {
   function fetchRealtimeData() {
     updateRealtimeStatus(autoRefreshToggle.checked, true);
 
-    fetch('<%= realtime_data_admin_bookings_path %>', {
+    fetch('<%= polymorphic_path([:realtime_data, booking_area, :bookings]) %>', {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
@@ -1375,7 +1377,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Set form action
     const form = document.getElementById('stageTransitionForm');
-    form.action = `/admin/bookings/${bookingId}/stage_transition`;
+    form.action = `/<%= booking_area %>/bookings/${bookingId}/stage_transition`;
 
     // Update modal title and description
     const stageNames = {

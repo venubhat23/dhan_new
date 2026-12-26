@@ -5,7 +5,7 @@
 <button type="button"
         class="btn btn-sm text-nowrap <%= delivery_date ? 'btn-outline-primary' : 'btn-outline-secondary' %>"
         title="<%= delivery_date ? 'Change delivery date' : 'Set delivery date' %>"
-        data-url="<%= update_delivery_date_admin_booking_path(booking) %>"
+        data-url="<%= polymorphic_path([:update_delivery_date, booking_area, booking]) %>"
         data-booking-number="<%= booking.booking_number %>"
         data-delivery-date="<%= delivery_date&.iso8601 %>"
         data-delivery-time="<%= booking.expected_delivery_time if delivery_date %>"

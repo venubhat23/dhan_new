@@ -19,6 +19,9 @@ Rails.application.routes.draw do
         patch :process_stage_transition
         patch :update_stage
         patch :update_delivery_charge
+        post  :partial_payment
+        patch :update_delivery_date
+        patch :assign_delivery_person
       end
       collection do
         get :search_products
@@ -26,6 +29,7 @@ Rails.application.routes.draw do
         get :product_picker
         get :realtime_data
         post :bulk_mark_paid
+        post :bulk_mark_delivered
         get :pending
         get :confirmed
         get :processing

@@ -1,4 +1,6 @@
 class Admin::BookingsController < Admin::ApplicationController
+  include BookingListActions
+
   before_action :authenticate_user!
   before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_paid, :partial_payment, :manage_stage, :update_stage, :update_delivery_charge, :update_delivery_date, :assign_delivery_person]
 
@@ -6,120 +8,7 @@ class Admin::BookingsController < Admin::ApplicationController
   INITIAL_PICKER_LIMIT = 40
 
   def index
-    # Base scope for filters — no includes here (stats use SQL aggregates, not loaded records)
-    base_scope = current_user.franchise? ? Booking.where(user_id: current_user.id) : Booking.all
-
-    # Build filtered scope
-    @bookings = base_scope.recent
-
-    if params[:search].present?
-      # ILIKE so "pooja" finds "Pooja"; also match the linked customer's name,
-      # since the list shows customer.display_name ahead of booking.customer_name.
-      term = "%#{params[:search].strip}%"
-      @bookings = @bookings.where(
-        "bookings.booking_number ILIKE :t OR bookings.customer_name ILIKE :t OR bookings.customer_email ILIKE :t " \
-        "OR bookings.customer_phone ILIKE :t OR bookings.customer_id IN (SELECT id FROM customers WHERE full_name ILIKE :t OR mobile ILIKE :t) " \
-        "OR bookings.id IN (SELECT bi.booking_id FROM booking_items bi JOIN products p ON p.id = bi.product_id WHERE p.name ILIKE :t)",
-        t: term
-      )
-    end
-    @bookings = @bookings.where(status: Booking.status_filter_values(params[:status]))           if params[:status].present? && params[:status].strip != ''
-    @bookings = @bookings.where(created_at: params[:date_from]..params[:date_to]) if params[:date_from].present? && params[:date_to].present?
-    if params[:customer_id].present? && params[:customer_id].strip != ''
-      # Bookings keyed in with a typed name/phone but never linked to the customer
-      # record (customer_id NULL) still belong to them — match those by the last
-      # 10 digits of the phone so formats like "+91 91104 06710" line up.
-      filter_customer = Customer.find_by(id: params[:customer_id])
-      mobile_digits = filter_customer&.mobile.to_s.gsub(/\D/, '').last(10)
-      @bookings =
-        if mobile_digits.length == 10
-          @bookings.where(
-            "bookings.customer_id = :id OR (bookings.customer_id IS NULL AND RIGHT(REGEXP_REPLACE(bookings.customer_phone, '\\D', '', 'g'), 10) = :m)",
-            id: filter_customer.id, m: mobile_digits
-          )
-        else
-          @bookings.where(customer_id: params[:customer_id])
-        end
-    end
-    @bookings = @bookings.where(is_b2b: true)                      if params[:b2b] == '1'
-    @bookings = @bookings.where(booked_by: params[:booked_by])     if params[:booked_by].present? && params[:booked_by].strip != ''
-    @bookings = @bookings.where(payment_status: params[:payment_status]) if params[:payment_status].present? && params[:payment_status].strip != ''
-    @bookings = @bookings.where(status: Booking::PENDING_ORDER_STATUSES) if params[:delivery_pending] == '1'
-
-    # FP = paid bookings sink to the bottom (unpaid first); FUP = unpaid sink
-    # (paid first). Within each group the usual newest-first order is kept.
-    if %w[fp fup].include?(params[:pay_sort])
-      paid_rank = params[:pay_sort] == 'fp' ? "CASE WHEN bookings.payment_status = 'paid' THEN 1 ELSE 0 END" :
-                                              "CASE WHEN bookings.payment_status = 'paid' THEN 0 ELSE 1 END"
-      @bookings = @bookings.reorder(Arel.sql(paid_rank), Arel.sql('bookings.created_at DESC'))
-    end
-
-    # Pre-compute stats with a single GROUP BY — avoids 6 COUNT queries in the view
-    stats_counts = @bookings.reorder('').group(:status).count
-    @booking_stats = {
-      draft:      stats_counts['draft'].to_i,
-      pending:    stats_counts['ordered_and_delivery_pending'].to_i,
-      processing: stats_counts.slice('confirmed', 'processing', 'packed').values.sum,
-      shipped:    stats_counts.slice('shipped', 'shop_pickup', 'out_for_delivery').values.sum,
-      completed:  stats_counts['completed'].to_i,
-      issues:     (stats_counts['cancelled'].to_i + stats_counts['returned'].to_i)
-    }
-    # Keep @bookings_for_stats as the filtered scope (without includes) so view COUNT calls still work
-    @bookings_for_stats = @bookings
-    filtered_total = stats_counts.values.sum
-
-    # Paginate with eager-loading only on the page being displayed
-    @per_page = SystemSetting.default_pagination_per_page
-    # booking_items dropped from includes: the view only calls booking.booking_items.size
-    # (item count), which now reads the booking_items_count counter cache instead of
-    # preloading every item row for every booking on the page.
-    #
-    # eager_load (LEFT OUTER JOIN) instead of includes: Rails runs it as one
-    # "distinct ids, then full row fetch by those ids" pair of queries covering
-    # all five associations at once (it correctly dedupes the has_many
-    # booking_invoices rows when building the AR objects), replacing what used
-    # to be five separate round trips (bookings + customers + users +
-    # franchises + stores + booking_invoices) with two.
-    @bookings = @bookings.eager_load(:customer, { user: :franchise }, :store, :booking_invoices)
-                         .preload(:sales_receipt)
-                         .page(params[:page]).per(@per_page)
-
-    # Kaminari's #total_count issues its own COUNT(*) with the same WHERE we
-    # already summed above via the GROUP BY (and only skips it itself when this
-    # page comes back short of @per_page). Seed it so a full page doesn't pay
-    # for that query a second time; harmless if a future Kaminari drops the ivar
-    # (worst case is that one extra query comes back).
-    @bookings.instance_variable_set(:@total_count, filtered_total) if @bookings.respond_to?(:total_count)
-
-    # Batch-preload associated_invoice for bookings with no BookingInvoice,
-    # replacing up to N individual LIKE queries with a single batched query.
-    bookings_without_bi = @bookings.select { |b| b.booking_invoices.empty? }
-    if bookings_without_bi.any?
-      numbers = bookings_without_bi.map(&:booking_number)
-      like_clauses = numbers.map { "invoice_items.description LIKE ?" }.join(" OR ")
-      matched = InvoiceItem.joins(:invoice)
-                           .eager_load(:invoice)
-                           .where(like_clauses, *numbers.map { |n| "%#{n}%" })
-      inv_by_number = {}
-      matched.each do |item|
-        numbers.each { |bn| inv_by_number[bn] ||= item.invoice if item.description.include?(bn) }
-      end
-      bookings_without_bi.each do |b|
-        b.instance_variable_set(:@associated_invoice, inv_by_number[b.booking_number])
-      end
-    end
-
-    # Paid amounts for the list's Mark as Paid / Partial Payment buttons, in one query.
-    @payment_invoices = Invoice.where(invoice_number: @bookings.map(&:invoice_number).compact_blank)
-                               .select(:id, :invoice_number, :total_amount, :paid_amount, :payment_status, :paid_at, :share_token)
-                               .index_by(&:invoice_number)
-
-    # The customer filter dropdown searches on demand via the search_customers
-    # AJAX endpoint now, instead of preloading up to 500 customers (a full extra
-    # query plus a large rendered <select>) on every single bookings list view.
-    # Only the currently-selected customer, if any, needs to be loaded here so
-    # its name shows in the closed dropdown.
-    @selected_customer_for_filter = Customer.find_by(id: params[:customer_id]) if params[:customer_id].present?
+    load_bookings_list(current_user.franchise? ? Booking.where(user_id: current_user.id) : Booking.all)
   end
 
   # Status-filtered index views. The routes (collection GETs in config/routes.rb)
@@ -147,37 +36,20 @@ class Admin::BookingsController < Admin::ApplicationController
     end
   end
 
-  # Landing screen for the "New Store Booking" flow: pick a store, then drop into
-  # #new pre-scoped to that store (product picker + stock deduction both run
-  # against that store's inventory only).
-  # Pure landing/picker screen (no editing happens here), so both queries are
-  # cached process-locally for a couple of minutes — see FastCache. Each round
-  # trip to the DB costs ~250-300ms on this host, so caching drops a repeat
-  # view of this page from ~2 queries / ~500ms to 0 queries.
+  # Sidebar "Store Booking": the same New Booking page as Online Booking, opened
+  # with a store already selected (changeable in the form's Store dropdown).
   def store_booking
-    data = FastCache.fetch('admin:store_booking:overview', expires_in: 2.minutes) do
-      stores = Store.active.by_display_order.to_a
-
-      # One grouped query for each store's on-hand summary from active batches.
-      rows = StockBatch.active
-                       .where(store_id: stores.map(&:id))
-                       .group(:store_id)
-                       .pluck(Arel.sql('store_id, COUNT(DISTINCT product_id), COALESCE(SUM(quantity_remaining), 0)'))
-      store_stock = rows.each_with_object({}) do |(sid, products, units), h|
-        h[sid] = { products: products.to_i, units: units.to_f }
-      end
-
-      { stores: stores, store_stock: store_stock }
+    store = Store.active.by_display_order.first
+    if store
+      redirect_to new_admin_booking_path(store_id: store.id)
+    else
+      redirect_to new_admin_booking_path, alert: 'No active store found. Add a store to create store bookings.'
     end
-
-    @stores      = data[:stores]
-    @store_stock = data[:store_stock]
   end
 
   def new
     @booking = Booking.new
     @booking.booking_items.build
-    @from_store = params[:from_store].present? || params[:store_id].present?
 
     # Pre-select customer if redirected from quick customer creation
     @preselected_customer = Customer.find_by(id: params[:customer_id]) if params[:customer_id].present?
@@ -281,7 +153,6 @@ class Admin::BookingsController < Admin::ApplicationController
     # Validate stock availability before saving
     unless validate_stock_availability(@booking)
       @selected_store = Store.active.find_by(id: @booking.store_id) if @booking.store_id.present?
-      @from_store = @booking.store_id.present?
       @products = products_for_picker(@booking.store_id).to_a
       @variant_stock = variant_store_stock_map(@products, @booking.store_id)
       @categories = Category.where(status: true).order(:name)
@@ -334,7 +205,6 @@ class Admin::BookingsController < Admin::ApplicationController
       Rails.logger.error "Booking items errors: #{@booking.booking_items.map(&:errors).map(&:full_messages).flatten.join(', ')}"
 
       @selected_store = Store.active.find_by(id: @booking.store_id) if @booking.store_id.present?
-      @from_store = @booking.store_id.present?
       @products = products_for_picker(@booking.store_id).to_a
       @variant_stock = variant_store_stock_map(@products, @booking.store_id)
       @categories = Category.where(status: true).order(:name)
@@ -603,38 +473,6 @@ class Admin::BookingsController < Admin::ApplicationController
     redirect_back fallback_location: admin_booking_path(@booking, list_state_params), alert: "Failed to mark as paid: #{e.message}"
   end
 
-  # Partial (or settling) payment from the bookings list. The amount is tracked
-  # on the booking's Invoice (generated now if the booking has none yet), whose
-  # payment_status callback then moves the booking to partially_paid / paid.
-  def partial_payment
-    amount = params[:amount].to_f
-    if amount <= 0
-      render json: { success: false, error: 'Please enter a valid payment amount' }, status: :bad_request
-      return
-    end
-
-    invoice = Invoice.find_by(invoice_number: @booking.invoice_number) if @booking.invoice_generated? && @booking.invoice_number.present?
-    invoice ||= generate_immediate_invoice_for_booking(@booking)
-    unless invoice
-      render json: { success: false, error: 'Could not find or generate an invoice for this booking' }, status: :unprocessable_entity
-      return
-    end
-
-    remaining_amount = invoice.record_payment!(amount)
-    flash[:payment_thanks_booking_id] = @booking.id # shown after the list reloads
-    render json: {
-      success: true,
-      message: remaining_amount <= 0 ? 'Booking marked as fully paid' : 'Partial payment recorded',
-      paid_amount: invoice.paid_amount,
-      remaining_amount: remaining_amount
-    }
-  rescue ArgumentError => e
-    render json: { success: false, error: e.message }, status: :bad_request
-  rescue => e
-    Rails.logger.error "Booking partial payment error: #{e.message}"
-    render json: { success: false, error: "Error processing payment: #{e.message}" }, status: :internal_server_error
-  end
-
   # Bulk "Mark as Paid" from the bookings list checkboxes. Same per-booking
   # effect as mark_paid: saving payment_status=paid syncs (or generates) the
   # booking's invoice via Booking#sync_invoice_payment_status.
@@ -709,32 +547,6 @@ class Admin::BookingsController < Admin::ApplicationController
       format.html { redirect_to admin_booking_path(@booking), alert: "Failed to update delivery charge: #{e.message}" }
       format.json { render json: { success: false, error: e.message } }
     end
-  end
-
-  # Set or clear (blank value) the date from the bookings list / show page modal.
-  # update_columns because a plain save would recalculate totals and re-sync the
-  # invoice, none of which a delivery date affects.
-  def update_delivery_date
-    raw_date = params[:expected_delivery_date].to_s.strip
-    delivery_date = raw_date.present? ? Date.iso8601(raw_date) : nil
-
-    # Optional 24h "HH:MM"; only kept when there is a date.
-    raw_time = params[:expected_delivery_time].to_s.strip
-    delivery_time = nil
-    if delivery_date && raw_time.present?
-      match = raw_time.match(/\A([01]\d|2[0-3]):([0-5]\d)\z/)
-      unless match
-        return render json: { success: false, error: 'Please enter a valid time' }, status: :unprocessable_entity
-      end
-      delivery_time = raw_time
-    end
-
-    @booking.update_columns(expected_delivery_date: delivery_date, expected_delivery_time: delivery_time,
-                            updated_at: Time.current)
-    render json: { success: true, expected_delivery_date: delivery_date&.iso8601,
-                   expected_delivery_time: delivery_time }
-  rescue Date::Error
-    render json: { success: false, error: 'Please enter a valid date' }, status: :unprocessable_entity
   end
 
   # Assign (or clear, blank value) the delivery person from the booking page.

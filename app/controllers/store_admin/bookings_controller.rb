@@ -1,70 +1,22 @@
 class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
+  include BookingListActions
+
   before_action -> { require_permission!(:can_create_bookings?, message: 'You do not have permission to manage bookings.') },
                 only: [:new, :create, :edit, :update, :destroy]
   before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice,
                                      :convert_to_order, :update_status, :cancel, :cancel_order,
                                      :mark_delivered, :mark_completed, :mark_paid, :manage_stage,
                                      :update_stage, :update_delivery_charge, :stage_transition,
-                                     :process_stage_transition]
+                                     :process_stage_transition, :partial_payment,
+                                     :update_delivery_date, :assign_delivery_person]
 
-  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending].freeze
+  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort].freeze
 
   INITIAL_PICKER_LIMIT = 40
 
   def index
-    @bookings = store_bookings.recent
-
-    if params[:search].present?
-      term = "%#{params[:search]}%"
-      @bookings = @bookings.where('booking_number LIKE ? OR customer_name LIKE ? OR customer_email LIKE ? OR customer_phone LIKE ?', term, term, term, term)
-    end
-    @bookings = @bookings.where(status: Booking.status_filter_values(params[:status]))                if params[:status].present? && params[:status].strip != ''
-    @bookings = @bookings.where(created_at: params[:date_from]..params[:date_to]) if params[:date_from].present? && params[:date_to].present?
-    @bookings = @bookings.where(customer_id: params[:customer_id])      if params[:customer_id].present? && params[:customer_id].strip != ''
-    @bookings = @bookings.where(is_b2b: true)                           if params[:b2b] == '1'
-    @bookings = @bookings.where(payment_status: params[:payment_status]) if params[:payment_status].present? && params[:payment_status].strip != ''
-    @bookings = @bookings.where(status: Booking::PENDING_ORDER_STATUSES) if params[:delivery_pending] == '1'
-
-    stats_counts = @bookings.reorder('').group(:status).count
-    @booking_stats = {
-      draft:      stats_counts['draft'].to_i,
-      pending:    stats_counts['ordered_and_delivery_pending'].to_i,
-      processing: stats_counts.slice('confirmed', 'processing', 'packed').values.sum,
-      shipped:    stats_counts.slice('shipped', 'shop_pickup', 'out_for_delivery').values.sum,
-      completed:  stats_counts['completed'].to_i,
-      issues:     (stats_counts['cancelled'].to_i + stats_counts['returned'].to_i)
-    }
-    @bookings_for_stats = @bookings
-
-    @per_page = (SystemSetting.respond_to?(:default_pagination_per_page) ? SystemSetting.default_pagination_per_page : 20)
-    @bookings = @bookings.includes(:customer, { user: :franchise }, :store, :booking_invoices).page(params[:page]).per(@per_page)
-
-    # Batch-preload associated_invoice for EVERY booking on the page (not just
-    # ones without a BookingInvoice): #invoice_link_path checks
-    # associated_invoice *before* booking_invoices, even when a BookingInvoice
-    # already exists, so any booking left un-memoized fired its own
-    # LIKE-joined query per row (the view calls invoice_link_path for every
-    # booking with an invoice). One batched query replaces up to N —
-    # mirrors Admin::BookingsController#index.
-    page_bookings = @bookings.to_a
-    if page_bookings.any?
-      numbers = page_bookings.map(&:booking_number)
-      like_clauses = numbers.map { "invoice_items.description LIKE ?" }.join(" OR ")
-      matched = InvoiceItem.joins(:invoice)
-                           .eager_load(:invoice)
-                           .where(like_clauses, *numbers.map { |n| "%#{n}%" })
-      inv_by_number = {}
-      matched.each do |item|
-        numbers.each { |bn| inv_by_number[bn] ||= item.invoice if item.description.include?(bn) }
-      end
-      page_bookings.each do |b|
-        b.instance_variable_set(:@associated_invoice, inv_by_number[b.booking_number])
-      end
-    end
-
-    @summary = calculate_bookings_summary
-    # Not cached/capped: a freshly created customer must show up immediately.
-    @customers = Customer.select(:id, :full_name, :email, :mobile).order(:full_name).to_a
+    load_bookings_list(store_bookings)
+    render 'admin/bookings/index'
   end
 
   STATUS_FILTER_ACTIONS = {
@@ -77,15 +29,13 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     define_method(action_name) do
       params[:status] = status_value
       index
-      render :index unless performed?
     end
   end
 
   def show
     @list_state = list_state_params
     @booking_items = @booking.booking_items.includes(product: [:category, image_attachment: :blob])
-    @can_update_status = @booking.store_id == @current_store.id
-    @available_statuses = (Booking.statuses.keys - [@booking.status] rescue [])
+    render 'admin/bookings/show'
   end
 
   def new
@@ -151,8 +101,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
   def edit
     @list_state = list_state_params
     @products = products_for_picker
-    @customers = Customer.order(:full_name)
-    @categories = Category.where(status: true).order(:name)
+    render 'admin/bookings/edit'
   end
 
   def update
@@ -162,16 +111,14 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     @booking.assign_attributes(booking_params)
     unless validate_stock_availability(@booking, is_update: true)
       @products = products_for_picker
-      @customers = Customer.order(:full_name)
-      return render(:edit, status: :unprocessable_entity)
+      return render('admin/bookings/edit', status: :unprocessable_entity)
     end
 
     if @booking.save
       redirect_to store_admin_bookings_path(@list_state), notice: 'Booking updated successfully!'
     else
       @products = products_for_picker
-      @customers = Customer.order(:full_name)
-      render :edit, status: :unprocessable_entity
+      render 'admin/bookings/edit', status: :unprocessable_entity
     end
   end
 
@@ -334,6 +281,45 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
     end
   end
 
+  # Bulk "Mark as Delivered" from the same checkboxes. Same per-booking effect as
+  # mark_delivered; delivered/cancelled/returned/refunded ones are skipped.
+  def bulk_mark_delivered
+    ids = Array(params[:booking_ids]).reject(&:blank?)
+
+    updated = 0
+    failures = []
+    store_bookings.where(id: ids).find_each do |booking|
+      next unless booking.can_mark_delivered?
+
+      booking.mark_as_delivered!
+      updated += 1
+    rescue => e
+      failures << "##{booking.booking_number} (#{e.message})"
+    end
+
+    if failures.any?
+      redirect_to store_admin_bookings_path(list_state_params),
+                  alert: "Marked #{updated} booking(s) as delivered. Failed: #{failures.join(', ')}"
+    elsif updated.zero?
+      redirect_to store_admin_bookings_path(list_state_params), alert: 'None of the selected bookings can be marked as delivered.'
+    else
+      redirect_to store_admin_bookings_path(list_state_params), notice: "Marked #{updated} booking(s) as delivered."
+    end
+  end
+
+  # Assign (or clear, blank value) the delivery person from the booking page.
+  # The delivery app lists bookings by delivery_person_id; the name/contact
+  # strings are kept in step for older screens that print them.
+  def assign_delivery_person
+    dp = params[:delivery_person_id].present? ? DeliveryPerson.find(params[:delivery_person_id]) : nil
+    @booking.update_columns(delivery_person_id: dp&.id, delivery_person: dp&.full_name,
+                            delivery_contact: dp&.mobile, updated_at: Time.current)
+    notice = dp ? "Delivery person #{dp.full_name} assigned." : 'Delivery person removed.'
+    redirect_to store_admin_booking_path(@booking), notice: notice
+  rescue ActiveRecord::RecordNotFound
+    redirect_to store_admin_booking_path(@booking), alert: 'Delivery person not found.'
+  end
+
   def update_delivery_charge
     new_charge = params[:shipping_charges].to_s.gsub(/\s+/, '').to_f
     new_charge = 0 if new_charge < 0
@@ -481,7 +467,6 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
   # Everything the shared New Booking page (admin/bookings/new) needs.
   def load_new_form(limit: nil)
-    @from_store = true
     @selected_store = @current_store
     @products = products_for_picker(limit: limit).to_a
     @variant_stock = variant_store_stock_map(@products)
@@ -508,32 +493,6 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
   def list_state_params
     params[:list_state]&.permit(*LIST_STATE_PARAMS)&.to_h || {}
-  end
-
-  # Was 7 separate count/sum queries over the whole bookings table on every
-  # index load; collapsed to 2 (one grouped count, one combined revenue sum)
-  # since each round trip to the dev DB costs ~280ms.
-  def calculate_bookings_summary
-    base = store_bookings
-    status_counts = base.group(:status).count
-
-    today_start = Date.current.beginning_of_day
-    month_start = Date.current.beginning_of_month
-    today_expr  = Arel.sql("SUM(CASE WHEN created_at >= #{Booking.connection.quote(today_start)} THEN total_amount ELSE 0 END)")
-    month_expr  = Arel.sql("SUM(total_amount)")
-    today_revenue, month_revenue = base.where(created_at: month_start..)
-                                        .where.not(status: ['cancelled', 'returned'])
-                                        .pick(today_expr, month_expr) || [0, 0]
-
-    {
-      total_bookings: status_counts.values.sum,
-      pending_bookings: status_counts.values_at('draft', 'ordered_and_delivery_pending', 'confirmed').compact.sum,
-      processing_bookings: status_counts.values_at('processing', 'packed', 'shipped', 'shop_pickup', 'out_for_delivery').compact.sum,
-      completed_bookings: status_counts.values_at('delivered', 'completed').compact.sum,
-      cancelled_bookings: status_counts.values_at('cancelled', 'returned').compact.sum,
-      today_revenue: today_revenue.to_f,
-      month_revenue: month_revenue.to_f
-    }
   end
 
   def products_for_picker(q: nil, category_id: nil, in_stock_only: false, limit: nil)
