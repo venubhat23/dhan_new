@@ -570,6 +570,15 @@
 
 <%# JavaScript %>
 <script>
+  // Store Booking arrives with ?store_id=N, which the server has already used to
+  // render this page. Drop it so the address bar shows plain /admin/bookings/new.
+  (function () {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('store_id')) return;
+    url.searchParams.delete('store_id');
+    window.history.replaceState(window.history.state, '', url.toString());
+  })();
+
 // Shopping Cart System
 let cart = {};
 let currentView = 'products';
