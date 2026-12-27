@@ -407,7 +407,7 @@
                     title: 'Unpaid at bottom (paid first)' %>
               <%= link_to 'DD', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'dd')),
                     class: "btn btn-sm btn-primary fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'dd'}",
-                    title: 'Delivery date (latest on top)' %>
+                    title: 'Delivery date (oldest on top)' %>
               <%= link_to 'RST', polymorphic_path([booking_area, :bookings], sort_base),
                     class: 'btn btn-sm btn-secondary fw-semibold py-0 px-2',
                     title: 'Reset to default order' %>

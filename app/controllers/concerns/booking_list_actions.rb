@@ -119,10 +119,10 @@ module BookingListActions
                                               "CASE WHEN bookings.payment_status = 'paid' THEN 0 ELSE 1 END"
       @bookings = @bookings.reorder(Arel.sql(paid_rank), Arel.sql('bookings.created_at DESC'))
     elsif params[:pay_sort] == 'dd'
-      # DD = latest delivery date on top; bookings without a date go last.
-      @bookings = @bookings.reorder(Arel.sql('bookings.expected_delivery_date DESC NULLS LAST'),
-                                    Arel.sql('bookings.expected_delivery_time DESC NULLS LAST'),
-                                    Arel.sql('bookings.created_at DESC'))
+      # DD = oldest delivery date on top; bookings without a date go last.
+      @bookings = @bookings.reorder(Arel.sql('bookings.expected_delivery_date ASC NULLS LAST'),
+                                    Arel.sql('bookings.expected_delivery_time ASC NULLS LAST'),
+                                    Arel.sql('bookings.created_at ASC'))
     end
 
     # Pre-compute stats with a single GROUP BY — avoids 6 COUNT queries in the view
