@@ -503,7 +503,7 @@
                       <% end %>
                       <%# Booking source label %>
                       <div class="mt-1">
-                        <% if booking.store_booking? %>
+                        <% if booking.store_booking? || booking.booked_by == 'store' %>
                           <span class="badge source-badge source-store-booking">
                             <i class="bi bi-shop-window me-1"></i>Store Booking
                           </span>

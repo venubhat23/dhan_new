@@ -468,6 +468,7 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
   # Everything the shared New Booking page (admin/bookings/new) needs.
   def load_new_form(limit: nil)
     @selected_store = @current_store
+    @store_sale = true
     @products = products_for_picker(limit: limit).to_a
     @variant_stock = variant_store_stock_map(@products)
     @categories = Category.where(status: true).order(:name)

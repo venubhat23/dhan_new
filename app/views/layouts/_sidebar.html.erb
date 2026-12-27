@@ -448,9 +448,9 @@
 
         <!-- Online Booking / Store Booking -->
         <% if current_user.has_sidebar_permission?('bookings') %>
-          <%# The store flow continues on the same New Booking page with a store_id. %>
+          <%# The store flow continues on the same New Booking page with store_booking=1. %>
           <% on_new_booking = current_page?(new_admin_booking_path) %>
-          <% on_store_booking = on_new_booking && params[:store_id].present? %>
+          <% on_store_booking = on_new_booking && (params[:store_booking].present? || params[:store_id].present?) %>
           <li class="nav-item">
             <%= link_to new_admin_booking_path, class: "nav-link-modern #{'active' if on_new_booking && !on_store_booking}" do %>
               <div class="nav-icon-modern">

@@ -279,11 +279,11 @@
               <span class="font-monospace"><%= @booking.b2b_gstin.presence || '—' %></span>
             </div>
           <% end %>
-          <% if @booking.store_booking? %>
+          <% if @booking.store_booking? || @booking.booked_by == 'store' %>
             <div class="col-md-6">
               <strong class="text-muted d-block">Booking Type</strong>
               <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                <i class="bi bi-shop-window me-1"></i>Store Booking &mdash; stock deducted from <%= @booking.store&.display_name %>
+                <i class="bi bi-shop-window me-1"></i>Store Booking &mdash; stock deducted from <%= @booking.store&.display_name || 'Main Store' %>
               </span>
             </div>
           <% end %>

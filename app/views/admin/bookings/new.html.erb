@@ -111,6 +111,7 @@
         </div>
         <div class="card-body">
           <%= form_with model: [area, @booking], local: true, data: { turbo: false }, html: { id: 'bookingForm' } do |f| %>
+            <%= hidden_field_tag :store_booking, 1, id: nil if @store_sale %>
             <% if @booking.errors.any? %>
               <div class="alert alert-danger">
                 <h6><i class="bi bi-exclamation-triangle me-2"></i>Please fix the following errors:</h6>
@@ -214,11 +215,11 @@
                     <i class="bi bi-flag me-1"></i>Status/Stage <span class="text-danger">*</span>
                   </label>
                   <%= f.select :status,
-                      (@selected_store ? options_for_select([[Booking.status_label('delivered'), 'delivered']], 'delivered') : options_for_select([['Select Status', '']] + Booking.status_options, Booking::DEFAULT_STATUS)),
+                      (@store_sale ? options_for_select([[Booking.status_label('delivered'), 'delivered']], 'delivered') : options_for_select([['Select Status', '']] + Booking.status_options, Booking::DEFAULT_STATUS)),
                       {},
                       { class: 'form-select', required: true, id: 'booking_status' } %>
                   <div class="form-text">
-                    <small><i class="bi bi-info-circle me-1"></i><%= @selected_store ? 'Store bookings are always saved as Delivered' : 'Current booking status for tracking' %></small>
+                    <small><i class="bi bi-info-circle me-1"></i><%= @store_sale ? 'Store bookings are always saved as Delivered' : 'Current booking status for tracking' %></small>
                   </div>
 
                   <!-- Status Preview -->
@@ -297,7 +298,7 @@
                 <div class="col-md-6">
                   <label class="form-label" for="paymentStatusSelect">Payment Received</label>
                   <%= f.select :payment_status,
-                      (@selected_store ? options_for_select([['Paid', 'paid']], 'paid') : options_for_select([
+                      (@store_sale ? options_for_select([['Paid', 'paid']], 'paid') : options_for_select([
                         ['Unpaid', 'unpaid'],
                         ['Partially Paid', 'partially_paid'],
                         ['Paid', 'paid']
@@ -306,7 +307,7 @@
                       { class: "form-select", id: "paymentStatusSelect" } %>
                   <div class="form-text">
                     <i class="bi bi-info-circle me-1"></i>
-                    <%= @selected_store ? 'Store bookings are always saved as Paid' : 'Choose whether payment has been fully received, partially received, or not yet received' %>
+                    <%= @store_sale ? 'Store bookings are always saved as Paid' : 'Choose whether payment has been fully received, partially received, or not yet received' %>
                   </div>
                 </div>
 
@@ -570,12 +571,13 @@
 
 <%# JavaScript %>
 <script>
-  // Store Booking arrives with ?store_id=N, which the server has already used to
-  // render this page. Drop it so the address bar shows plain /admin/bookings/new.
+  // Store Booking arrives with ?store_booking=1 (or store_id=N once a store is
+  // picked), already used by the server to render this page. Drop them so the address bar shows plain /admin/bookings/new.
   (function () {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has('store_id')) return;
+    if (!url.searchParams.has('store_id') && !url.searchParams.has('store_booking')) return;
     url.searchParams.delete('store_id');
+    url.searchParams.delete('store_booking');
     window.history.replaceState(window.history.state, '', url.toString());
   })();
 
@@ -1912,6 +1914,7 @@ function handleStoreSelection(select) {
   } else {
     url.searchParams.delete('store_id');
   }
+  <% if @store_sale %>url.searchParams.set('store_booking', '1');<% end %>
   window.location.href = url.toString();
 }
 

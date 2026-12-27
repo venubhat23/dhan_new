@@ -37,14 +37,10 @@ class Admin::BookingsController < Admin::ApplicationController
   end
 
   # Sidebar "Store Booking": the same New Booking page as Online Booking, opened
-  # with a store already selected (changeable in the form's Store dropdown).
+  # as an over-the-counter sale (saved Paid + Delivered). It sells Main Store
+  # stock like Online Booking; a branch store can still be picked in the form.
   def store_booking
-    store = Store.active.by_display_order.first
-    if store
-      redirect_to new_admin_booking_path(store_id: store.id)
-    else
-      redirect_to new_admin_booking_path, alert: 'No active store found. Add a store to create store bookings.'
-    end
+    redirect_to new_admin_booking_path(store_booking: 1)
   end
 
   def new
@@ -72,6 +68,7 @@ class Admin::BookingsController < Admin::ApplicationController
     # transferred stock is not double-counted.
     @selected_store = Store.active.find_by(id: params[:store_id]) if params[:store_id].present?
     @booking.store_id = @selected_store.id if @selected_store
+    @store_sale = @selected_store.present? || params[:store_booking] == '1'
 
     # Only render an initial batch of cards (was: all 200+ active products on
     # every page load — the actual cause of this page being slow, not a query
@@ -96,14 +93,15 @@ class Admin::BookingsController < Admin::ApplicationController
   def create
     @booking = Booking.new(booking_params)
     @booking.user = current_user
+    @store_sale = @booking.store_booking? || params[:store_booking] == '1'
 
     # Auto-set franchise_id for franchise users
     if current_user.franchise?
       @booking.franchise_id = current_user.franchise&.id
       @booking.booked_by = 'franchise'
-    elsif @booking.store_id.present?
-      # Store selected on the form: the sale deducts from that store's inventory
-      # only, so tag it as a store booking.
+    elsif @store_sale
+      # Sold from Main Store stock unless a branch store was selected on the
+      # form, in which case it deducts from that store's inventory only.
       @booking.booked_by = 'store'
     else
       @booking.booked_by = 'admin'
@@ -144,7 +142,7 @@ class Admin::BookingsController < Admin::ApplicationController
 
     # Store bookings are over-the-counter sales: always created Paid + Delivered,
     # whatever the form sent.
-    if @booking.store_booking?
+    if @store_sale
       @booking.status = :delivered
       @booking.payment_status = :paid
       @payment_status_from_form = 'paid'
