@@ -408,6 +408,10 @@
               <%= link_to 'DD', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'dd')),
                     class: "btn btn-sm btn-primary fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'dd'}",
                     title: 'Delivery date (oldest on top)' %>
+              <% pd_active = params[:pay_sort] == 'pd' && params[:status].blank? %>
+              <%= link_to 'PD', polymorphic_path([booking_area, :bookings], sort_base.except('status', 'delivery_pending').merge(pay_sort: 'pd')),
+                    class: "btn btn-sm btn-warning text-dark fw-semibold py-0 px-2 #{'pay-sort-active' if pd_active}",
+                    title: 'Pending delivery only (oldest delivery date on top)' %>
               <%= link_to 'RST', polymorphic_path([booking_area, :bookings], sort_base),
                     class: 'btn btn-sm btn-secondary fw-semibold py-0 px-2',
                     title: 'Reset to default order' %>
@@ -428,7 +432,7 @@
                 <%= pluralize(@bookings.respond_to?(:total_count) ? @bookings.total_count : @bookings.count, 'result') %>
                 <% if params[:payment_status] == 'unpaid' %>
                   <span class="badge bg-danger-subtle text-danger ms-1">Unpaid only</span>
-                <% elsif params[:delivery_pending] == '1' %>
+                <% elsif params[:delivery_pending] == '1' || pd_active %>
                   <span class="badge bg-primary-subtle text-primary ms-1">Delivery pending</span>
                 <% elsif active_filter %>
                   <span class="text-primary">(filtered)</span>

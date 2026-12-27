@@ -118,8 +118,13 @@ module BookingListActions
       paid_rank = params[:pay_sort] == 'fp' ? "CASE WHEN bookings.payment_status = 'paid' THEN 1 ELSE 0 END" :
                                               "CASE WHEN bookings.payment_status = 'paid' THEN 0 ELSE 1 END"
       @bookings = @bookings.reorder(Arel.sql(paid_rank), Arel.sql('bookings.created_at DESC'))
-    elsif params[:pay_sort] == 'dd'
+    elsif %w[dd pd].include?(params[:pay_sort])
       # DD = oldest delivery date on top; bookings without a date go last.
+      # PD = the same order, Delivery Pending only (a status picked in the
+      # Status dropdown wins).
+      if params[:pay_sort] == 'pd' && params[:status].blank?
+        @bookings = @bookings.where(status: Booking::PENDING_ORDER_STATUSES)
+      end
       @bookings = @bookings.reorder(Arel.sql('bookings.expected_delivery_date ASC NULLS LAST'),
                                     Arel.sql('bookings.expected_delivery_time ASC NULLS LAST'),
                                     Arel.sql('bookings.created_at ASC'))
