@@ -59,6 +59,7 @@
       <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(booking_send_invoice_message(@booking, public_url)) %>"
          target="_blank" class="btn btn-success"
          style="background:#00897b;border-color:#00897b;"
+         data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, @booking]) %>"
          title="Send Invoice on WhatsApp">
         <i class="bi bi-send me-1"></i>
         Send Invoice
@@ -95,6 +96,7 @@
         <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_inv_msg) %>"
            target="_blank" class="btn btn-success"
            style="background:#7b1fa2;border-color:#7b1fa2;"
+           data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, @booking]) %>"
            title="Share Invoice via WhatsApp">
           <i class="bi bi-whatsapp me-1"></i>
           Invoice
@@ -223,6 +225,10 @@
           <div class="col-md-6">
             <strong class="text-muted d-block mb-1">Delivery Date</strong>
             <%= render 'admin/bookings/delivery_date_button', booking: @booking %>
+          </div>
+          <div class="col-md-6">
+            <strong class="text-muted d-block mb-1">Invoice to Customer</strong>
+            <%= render('admin/bookings/invoice_sent_badge', booking: @booking).presence || '—' %>
           </div>
           <div class="col-md-6">
             <strong class="text-muted d-block mb-1">Delivery Person</strong>
@@ -645,6 +651,7 @@
 </style>
 
 <%= render 'admin/bookings/delivery_date_modal' %>
+<%= render 'admin/bookings/invoice_sent_script' %>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

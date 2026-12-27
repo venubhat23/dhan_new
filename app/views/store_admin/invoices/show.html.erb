@@ -683,6 +683,7 @@
          'We appreciate your trust in us!', '', 'Dhanvantari Naturals'].join("\n")
       end
     %>
+    <%= render 'admin/bookings/invoice_sent_script', formats: [:html] if wa_booking && !local_assigns[:mobile_ui] %>
     <div class="invoice-action-bar">
       <%= link_to (local_assigns[:mobile_ui] ? store_admin_bookings_path : store_admin_invoices_path), class: "back-button" do %>
         ← Back to <%= local_assigns[:mobile_ui] ? 'Bookings' : 'Invoices' %>
@@ -694,6 +695,7 @@
         <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_send_msg) %>"
            target="_blank" class="whatsapp-thanks-button"
            style="background-color:#00897b;"
+           <% if wa_booking && !local_assigns[:mobile_ui] %>data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, wa_booking]) %>"<% end %>
            title="Send Invoice on WhatsApp">
           <span aria-hidden="true">&#9993;</span> Send Invoice
         </a>

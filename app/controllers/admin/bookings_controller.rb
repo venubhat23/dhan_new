@@ -2,9 +2,9 @@ class Admin::BookingsController < Admin::ApplicationController
   include BookingListActions
 
   before_action :authenticate_user!
-  before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_paid, :partial_payment, :manage_stage, :update_stage, :update_delivery_charge, :update_delivery_date, :assign_delivery_person]
+  before_action :set_booking, only: [:show, :edit, :update, :destroy, :generate_invoice, :invoice, :convert_to_order, :update_status, :cancel_order, :mark_delivered, :mark_completed, :mark_paid, :partial_payment, :manage_stage, :update_stage, :update_delivery_charge, :update_delivery_date, :update_invoice_sent, :assign_delivery_person]
 
-  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort].freeze
+  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort invoice_sent].freeze
   INITIAL_PICKER_LIMIT = 40
 
   def index

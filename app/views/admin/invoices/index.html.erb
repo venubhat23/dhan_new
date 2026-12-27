@@ -351,6 +351,7 @@
                       %>
                       <button type="button" class="btn btn-sm btn-outline-success"
                              onclick="shareViaWhatsApp('<%= j wa_share_url %>', '<%= customer_mobile %>', '<%= invoice_number %>', <%= total_amount %>)"
+                             <% if wa_booking %>data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, wa_booking]) %>"<% end %>
                              title="Share via WhatsApp"
                              data-bs-toggle="tooltip">
                         <i class="bi bi-whatsapp"></i>
@@ -1970,3 +1971,5 @@ function formatPhoneNumber(mobile) {
   transition: all 0.2s ease;
 }
 </style>
+
+<%= render 'admin/bookings/invoice_sent_script' %>

@@ -1,0 +1,56 @@
+<%# Records that a booking's invoice was sent. Links with data-invoice-send-url mark it when they
+    open WhatsApp (we can't see whether the message was really sent there), and the
+    _invoice_sent_badge button changes it by hand. %>
+<style>
+  /* The theme paints .btn-success blue; keep "Invoice Sent" green. */
+  [data-invoice-sent-badge][data-sent="1"] { background: #198754 !important; border-color: #198754 !important; color: #fff !important; }
+</style>
+<span id="invoiceSentToken" data-token="<%= form_authenticity_token %>" hidden></span>
+<script>
+  if (!window.invoiceSentBound) {
+    window.invoiceSentBound = true;
+
+    window.saveInvoiceSent = function (url, sent) {
+      return fetch(url, {
+        method: 'PATCH',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-Token': document.getElementById('invoiceSentToken').dataset.token
+        },
+        body: JSON.stringify({ sent: sent ? '1' : '0' })
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (data) {
+        document.querySelectorAll('[data-invoice-sent-badge="' + data.booking_id + '"]').forEach(function (b) {
+          b.dataset.sent = data.sent ? '1' : '0';
+          b.classList.toggle('btn-success', data.sent);
+          b.classList.toggle('btn-outline-danger', !data.sent);
+          b.title = data.sent ? 'Click to change to: To be sent' : 'Click to mark the invoice as sent';
+          b.querySelector('i').className = 'bi me-1 ' + (data.sent ? 'bi-check-circle-fill' : 'bi-envelope');
+          b.querySelector('span').textContent = data.label;
+        });
+        document.querySelectorAll('[data-invoice-send-url="' + url + '"]').forEach(function (a) {
+          a.classList.toggle('invoice-sent', data.sent);
+        });
+      }).catch(function () {
+        alert('Could not save the Invoice Sent mark. Please refresh the page and try again.');
+      });
+    };
+
+    document.addEventListener('click', function (e) {
+      const badge = e.target.closest('[data-invoice-sent-badge]');
+      if (badge) {
+        const sent = badge.dataset.sent === '1';
+        if (sent && !confirm('Change this invoice back to "To be sent"?')) return;
+        badge.disabled = true;
+        window.saveInvoiceSent(badge.dataset.url, !sent).finally(function () { badge.disabled = false; });
+        return;
+      }
+      const link = e.target.closest('[data-invoice-send-url]');
+      if (link) window.saveInvoiceSent(link.dataset.invoiceSendUrl, true);
+    });
+  }
+</script>

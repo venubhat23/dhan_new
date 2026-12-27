@@ -62,6 +62,14 @@ module BookingListActions
     render json: { success: false, error: 'Please enter a valid date' }, status: :unprocessable_entity
   end
 
+  # Mark the invoice as sent to the customer (sent=1) or still to be sent.
+  # update_columns for the same reason as update_delivery_date.
+  def update_invoice_sent
+    sent = params[:sent].to_s == '1'
+    @booking.update_columns(invoice_sent_at: (Time.current if sent), updated_at: Time.current)
+    render json: { success: true, booking_id: @booking.id, sent: sent, label: @booking.invoice_sent_label }
+  end
+
   private
 
   def load_bookings_list(base_scope)
@@ -101,6 +109,8 @@ module BookingListActions
     @bookings = @bookings.where(booked_by: params[:booked_by])     if params[:booked_by].present? && params[:booked_by].strip != ''
     @bookings = @bookings.where(payment_status: params[:payment_status]) if params[:payment_status].present? && params[:payment_status].strip != ''
     @bookings = @bookings.where(status: Booking::PENDING_ORDER_STATUSES) if params[:delivery_pending] == '1'
+    @bookings = @bookings.invoice_sent       if params[:invoice_sent] == 'sent'
+    @bookings = @bookings.invoice_to_be_sent if params[:invoice_sent] == 'pending'
 
     # FP = paid bookings sink to the bottom (unpaid first); FUP = unpaid sink
     # (paid first). Within each group the usual newest-first order is kept.
@@ -108,6 +118,11 @@ module BookingListActions
       paid_rank = params[:pay_sort] == 'fp' ? "CASE WHEN bookings.payment_status = 'paid' THEN 1 ELSE 0 END" :
                                               "CASE WHEN bookings.payment_status = 'paid' THEN 0 ELSE 1 END"
       @bookings = @bookings.reorder(Arel.sql(paid_rank), Arel.sql('bookings.created_at DESC'))
+    elsif params[:pay_sort] == 'dd'
+      # DD = latest delivery date on top; bookings without a date go last.
+      @bookings = @bookings.reorder(Arel.sql('bookings.expected_delivery_date DESC NULLS LAST'),
+                                    Arel.sql('bookings.expected_delivery_time DESC NULLS LAST'),
+                                    Arel.sql('bookings.created_at DESC'))
     end
 
     # Pre-compute stats with a single GROUP BY — avoids 6 COUNT queries in the view

@@ -8,9 +8,9 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
                                      :mark_delivered, :mark_completed, :mark_paid, :manage_stage,
                                      :update_stage, :update_delivery_charge, :stage_transition,
                                      :process_stage_transition, :partial_payment,
-                                     :update_delivery_date, :assign_delivery_person]
+                                     :update_delivery_date, :update_invoice_sent, :assign_delivery_person]
 
-  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort].freeze
+  LIST_STATE_PARAMS = %i[page search status date_from date_to customer_id b2b booked_by payment_status delivery_pending pay_sort invoice_sent].freeze
 
   INITIAL_PICKER_LIMIT = 40
 

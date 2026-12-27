@@ -85,6 +85,24 @@ class Booking < ApplicationRecord
   # Forward path shown as the progress bar on booking lists.
   PROGRESS_STAGES = %w[ordered_and_delivery_pending packed shipped delivered].freeze
 
+  # Invoice sent to the customer? Kept apart from the delivery status, so a
+  # booking can be both Delivered and Invoice Sent / To be sent.
+  INVOICE_NOT_NEEDED_STATUSES = %w[cancelled returned refund].freeze
+  scope :invoice_sent, -> { where.not(invoice_sent_at: nil) }
+  scope :invoice_to_be_sent, -> { where(invoice_sent_at: nil).where.not(status: INVOICE_NOT_NEEDED_STATUSES) }
+
+  def invoice_sent?
+    invoice_sent_at.present?
+  end
+
+  def invoice_to_be_sent?
+    !invoice_sent? && INVOICE_NOT_NEEDED_STATUSES.exclude?(status)
+  end
+
+  def invoice_sent_label
+    invoice_sent? ? "Invoice Sent #{invoice_sent_at.strftime('%d %b')}" : 'Invoice: To be sent'
+  end
+
   def self.normalize_status(value)
     LEGACY_STATUS_MAP.fetch(value.to_s, value)
   end

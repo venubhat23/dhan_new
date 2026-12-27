@@ -21,6 +21,7 @@ Rails.application.routes.draw do
         patch :update_delivery_charge
         post  :partial_payment
         patch :update_delivery_date
+        patch :update_invoice_sent
         patch :assign_delivery_person
       end
       collection do
@@ -284,6 +285,7 @@ Rails.application.routes.draw do
         patch :update_stage
         patch :update_delivery_charge
         patch :update_delivery_date
+        patch :update_invoice_sent
         patch :assign_delivery_person
       end
       collection do

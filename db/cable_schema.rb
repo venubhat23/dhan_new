@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_20_000001) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_27_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -231,6 +231,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_20_000001) do
     t.string "expected_delivery_time", limit: 5
     t.string "gstin"
     t.string "paid_via"
+    t.datetime "invoice_sent_at"
     t.index ["booked_by"], name: "index_bookings_on_booked_by"
     t.index ["booking_number"], name: "index_bookings_on_booking_number", unique: true
     t.index ["booking_number"], name: "index_bookings_on_booking_number_trgm", opclass: :gin_trgm_ops, using: :gin

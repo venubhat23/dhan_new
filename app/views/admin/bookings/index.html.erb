@@ -105,6 +105,13 @@
   color: #ffffff;
 }
 
+/* Invoice already sent - solid green */
+.action-icon.send-invoice.invoice-sent,
+.action-icon.whatsapp.invoice-sent {
+  background: #198754;
+  color: #ffffff;
+}
+
 /* WhatsApp icon */
 .action-icon.whatsapp {
   background: #e8f8ee;
@@ -173,7 +180,7 @@
 
 
 
-<% list_state = params.permit(:page, :search, :status, :date_from, :date_to, :customer_id, :b2b, :booked_by, :payment_status, :delivery_pending, :pay_sort).to_h %>
+<% list_state = params.permit(:page, :search, :status, :date_from, :date_to, :customer_id, :b2b, :booked_by, :payment_status, :delivery_pending, :pay_sort, :invoice_sent).to_h %>
 
 <%= render 'admin/bookings/payment_thanks_banner' %>
 
@@ -329,6 +336,17 @@
                 { class: "form-select form-select-sm shadow-sm", onchange: "this.form.submit();" } %>
           </div>
 
+          <!-- Invoice sent filter -->
+          <div class="col">
+            <label class="form-label text-muted mb-1 small fw-semibold">
+              <i class="bi bi-send me-1"></i>Invoice
+            </label>
+            <%= form.select :invoice_sent,
+                options_for_select([['All', ''], ['Invoice Sent', 'sent'], ['To be sent', 'pending']], params[:invoice_sent]),
+                {},
+                { class: "form-select form-select-sm shadow-sm", onchange: "this.form.submit();" } %>
+          </div>
+
           <!-- Search Input -->
           <div class="col">
             <label class="form-label text-muted mb-1 small fw-semibold">
@@ -387,6 +405,9 @@
               <%= link_to 'FUP', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'fup')),
                     class: "btn btn-sm btn-danger fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'fup'}",
                     title: 'Unpaid at bottom (paid first)' %>
+              <%= link_to 'DD', polymorphic_path([booking_area, :bookings], sort_base.merge(pay_sort: 'dd')),
+                    class: "btn btn-sm btn-primary fw-semibold py-0 px-2 #{'pay-sort-active' if params[:pay_sort] == 'dd'}",
+                    title: 'Delivery date (latest on top)' %>
               <%= link_to 'RST', polymorphic_path([booking_area, :bookings], sort_base),
                     class: 'btn btn-sm btn-secondary fw-semibold py-0 px-2',
                     title: 'Reset to default order' %>
@@ -397,7 +418,7 @@
           <div class="col-auto">
             <div class="filter-actions d-flex gap-2 align-items-center">
               <%= form.submit "Apply", class: "btn btn-primary btn-sm px-3 shadow-sm d-none" %>
-              <% active_filter = params[:search].present? || params[:status].present? || params[:customer_id].present? || params[:b2b].present? || params[:payment_status].present? || params[:delivery_pending].present? %>
+              <% active_filter = params[:search].present? || params[:status].present? || params[:customer_id].present? || params[:b2b].present? || params[:payment_status].present? || params[:delivery_pending].present? || params[:invoice_sent].present? %>
               <% if active_filter %>
                 <%= link_to polymorphic_path([booking_area, :bookings]), class: "btn btn-outline-secondary btn-sm px-3 shadow-sm", title: "Clear all filters" do %>
                   <i class="bi bi-arrow-clockwise me-1"></i>Reset
@@ -674,6 +695,10 @@
                     <% end %>
                   </div>
 
+                  <div class="mb-2">
+                    <%= render 'admin/bookings/invoice_sent_badge', booking: booking %>
+                  </div>
+
                   <!-- Current Status -->
                   <div class="d-flex align-items-center gap-2">
                     <span class="badge bg-<%= booking.status_color %> px-2 py-1" title="<%= booking.status_label %>">
@@ -745,7 +770,8 @@
                           wa_pdf_line = wa_bi&.share_token.present? ? "\n📄 Download Invoice PDF: #{request.base_url}/invoice/#{wa_bi.share_token}/download" : ""
                         %>
                         <a href="https://wa.me/<%= wa_phone_full %>?text=<%= ERB::Util.url_encode(booking_send_invoice_message(booking, wa_public_url)) %>"
-                           class="action-icon send-invoice"
+                           class="action-icon send-invoice <%= 'invoice-sent' if booking.invoice_sent? %>"
+                           data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, booking]) %>"
                            target="_blank"
                            title="Send Invoice">
                           <i class="bi bi-send"></i>
@@ -758,7 +784,8 @@
                           <% wa_inv_pdf_url = "#{request.base_url}/invoice/#{bi.share_token}/download" %>
                           <% wa_text = "Dear #{wa_cname},\n\nHere is your invoice from Dhanvantari Naturals 🌿\n\nBooking #: #{booking.booking_number}\nAmount: ₹#{wa_amount}\n\n📋 View Invoice: #{wa_inv_url}\n📄 Download PDF: #{wa_inv_pdf_url}\n\nThank you!\nDhanvantari Naturals" %>
                           <a href="https://wa.me/<%= wa_phone_full.present? ? wa_phone_full : '' %>?text=<%= ERB::Util.url_encode(wa_text) %>"
-                             class="action-icon whatsapp"
+                             class="action-icon whatsapp <%= 'invoice-sent' if booking.invoice_sent? %>"
+                             data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, booking]) %>"
                              target="_blank"
                              title="Share Invoice on WhatsApp">
                             <i class="bi bi-whatsapp"></i>
@@ -2398,6 +2425,7 @@ td .d-flex.gap-2 {
 </div>
 
 <%= render 'admin/bookings/delivery_date_modal' %>
+<%= render 'admin/bookings/invoice_sent_script' %>
 <%= render 'admin/bookings/mark_paid_modal' %>
 
 <script>

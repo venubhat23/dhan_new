@@ -703,6 +703,7 @@
          class="back-button" style="background-color:#dc3545;">&#128196; Download PDF</a>
     </div>
     <% else %>
+    <%= render 'admin/bookings/invoice_sent_script', formats: [:html] if wa_booking && !local_assigns[:mobile_ui] %>
     <div class="invoice-action-bar">
       <%= link_to (local_assigns[:mobile_ui] ? admin_mobile_ui_bookings_path : admin_invoices_path), class: "back-button" do %>
         ← Back to <%= local_assigns[:mobile_ui] ? 'Bookings' : 'Invoices' %>
@@ -720,6 +721,7 @@
         <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_send_msg) %>"
            target="_blank" class="whatsapp-thanks-button"
            style="background-color:#00897b;"
+           <% if wa_booking && !local_assigns[:mobile_ui] %>data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, wa_booking]) %>"<% end %>
            title="Send Invoice on WhatsApp">
           <%= wa_icon %>Send Invoice
         </a>
@@ -727,6 +729,7 @@
           <a href="https://wa.me/<%= wa_phone %>?text=<%= ERB::Util.url_encode(wa_inv_msg) %>"
              target="_blank" class="whatsapp-thanks-button"
              style="background-color:#7b1fa2;"
+             <% if wa_booking && !local_assigns[:mobile_ui] %>data-invoice-send-url="<%= polymorphic_path([:update_invoice_sent, booking_area, wa_booking]) %>"<% end %>
              title="Share Invoice via WhatsApp">
             <%= wa_icon %>Invoice
           </a>

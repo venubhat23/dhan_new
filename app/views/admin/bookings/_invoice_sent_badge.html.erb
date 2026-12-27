@@ -1,0 +1,12 @@
+<%# "Invoice Sent" / "Invoice: To be sent" mark; click to change it by hand. Behaviour is in _invoice_sent_script. %>
+<% if booking.invoice_sent? || booking.invoice_to_be_sent? %>
+  <button type="button"
+          class="btn btn-sm py-0 px-2 fw-semibold text-nowrap <%= booking.invoice_sent? ? 'btn-success' : 'btn-outline-danger' %>"
+          style="font-size: 0.75rem;"
+          title="<%= booking.invoice_sent? ? 'Click to change to: To be sent' : 'Click to mark the invoice as sent' %>"
+          data-invoice-sent-badge="<%= booking.id %>"
+          data-sent="<%= booking.invoice_sent? ? 1 : 0 %>"
+          data-url="<%= polymorphic_path([:update_invoice_sent, booking_area, booking]) %>">
+    <i class="bi <%= booking.invoice_sent? ? 'bi-check-circle-fill' : 'bi-envelope' %> me-1"></i><span><%= booking.invoice_sent_label %></span>
+  </button>
+<% end %>
