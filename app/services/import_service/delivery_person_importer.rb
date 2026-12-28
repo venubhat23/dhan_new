@@ -89,12 +89,8 @@ module ImportService
         delivery_areas: row['delivery_areas']
       }
 
-      # Generate password if not provided
-      password = generate_password(row['first_name'], row['last_name'])
-      delivery_person_params[:password_digest] = BCrypt::Password.create(password)
-      delivery_person_params[:auto_generated_password] = password
-
-      delivery_person = DeliveryPerson.create!(delivery_person_params)
+      # No password here: the model sets DeliveryPerson::DEFAULT_LOGIN_PASSWORD.
+      DeliveryPerson.create!(delivery_person_params)
 
       @imported_count += 1
     end
@@ -111,12 +107,6 @@ module ImportService
       BigDecimal(decimal_string.to_s)
     rescue ArgumentError
       nil
-    end
-
-    def generate_password(first_name, last_name)
-      name_part = first_name.to_s[0..3].upcase.ljust(4, 'X')
-      year_part = Date.current.year.to_s
-      "#{name_part}@#{year_part}"
     end
   end
 end

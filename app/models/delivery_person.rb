@@ -5,11 +5,16 @@ class DeliveryPerson < ApplicationRecord
   has_many :bookings, dependent: :nullify
   has_many :milk_delivery_tasks, dependent: :nullify
 
+  # App login password when none is typed in (same as customers).
+  DEFAULT_LOGIN_PASSWORD = Customer::DEFAULT_LOGIN_PASSWORD
+
   # Password authentication
   has_secure_password
 
   # Define enum first (Rails 7 syntax)
-  enum :vehicle_type, { bike: 0, scooter: 1, car: 2, truck: 3, van: 4 }
+  # The column is a string, so the stored values must be strings: with integers
+  # every saved vehicle type read back as nil and edits failed validation.
+  enum :vehicle_type, { bike: '0', scooter: '1', car: '2', truck: '3', van: '4' }
 
   validates :first_name, presence: true, length: { minimum: 2, maximum: 50 }
   validates :last_name, presence: true, length: { minimum: 2, maximum: 50 }
@@ -107,10 +112,9 @@ class DeliveryPerson < ApplicationRecord
   def generate_password
     return if password.present?
 
-    generated_password = "#{first_name&.downcase}#{mobile&.last(4) || rand(1000..9999)}"
-    self.auto_generated_password = generated_password
-    self.password = generated_password
-    self.password_confirmation = generated_password
+    self.auto_generated_password = DEFAULT_LOGIN_PASSWORD
+    self.password = DEFAULT_LOGIN_PASSWORD
+    self.password_confirmation = DEFAULT_LOGIN_PASSWORD
   end
 
   def mobile_number_format

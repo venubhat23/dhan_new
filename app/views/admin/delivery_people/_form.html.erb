@@ -152,7 +152,11 @@
               <div class="d-flex align-items-center">
                 <i class="bi bi-info-circle-fill me-2"></i>
                 <div>
-                  <strong>Auto-Generated Password:</strong> If you don't provide a password, one will be automatically generated using the person's first name and last 4 digits of their mobile number.
+                  <% if @delivery_person.persisted? %>
+                    <strong>Password:</strong> Leave both boxes blank to keep the current password.
+                  <% else %>
+                    <strong>Default Password:</strong> If you leave both boxes blank, the password will be <code><%= DeliveryPerson::DEFAULT_LOGIN_PASSWORD %></code>.
+                  <% end %>
                 </div>
               </div>
             </div>
@@ -164,7 +168,7 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-lock text-muted"></i>
               </span>
-              <%= form.password_field :password, class: "form-control border-start-0 ps-0", autocomplete: "new-password", placeholder: (@delivery_person.persisted? ? "Leave blank to keep the current password" : "Enter password (leave blank for auto-generation)") %>
+              <%= form.password_field :password, class: "form-control border-start-0 ps-0", autocomplete: "new-password", placeholder: (@delivery_person.persisted? ? "Leave blank to keep the current password" : "Leave blank for #{DeliveryPerson::DEFAULT_LOGIN_PASSWORD}") %>
               <button type="button" class="btn btn-outline-secondary" title="Show / hide password" aria-label="Show or hide password"
                       onclick="const i = this.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; this.firstElementChild.className = i.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';"><i class="bi bi-eye"></i></button>
             </div>
