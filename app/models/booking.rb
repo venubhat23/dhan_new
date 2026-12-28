@@ -91,6 +91,14 @@ class Booking < ApplicationRecord
   scope :invoice_sent, -> { where.not(invoice_sent_at: nil) }
   scope :invoice_to_be_sent, -> { where(invoice_sent_at: nil).where.not(status: INVOICE_NOT_NEEDED_STATUSES) }
 
+  # A paid booking counts as Invoice Sent. Only on the change to Paid, so staff
+  # can still switch the mark back by hand.
+  before_save :mark_invoice_sent_when_paid, if: -> { payment_status_paid? && will_save_change_to_payment_status? }
+
+  def mark_invoice_sent_when_paid
+    self.invoice_sent_at ||= Time.current
+  end
+
   def invoice_sent?
     invoice_sent_at.present?
   end

@@ -164,7 +164,9 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-lock text-muted"></i>
               </span>
-              <%= form.password_field :password, class: "form-control border-start-0 ps-0", placeholder: "Enter password (leave blank for auto-generation)" %>
+              <%= form.password_field :password, class: "form-control border-start-0 ps-0", autocomplete: "new-password", placeholder: (@delivery_person.persisted? ? "Leave blank to keep the current password" : "Enter password (leave blank for auto-generation)") %>
+              <button type="button" class="btn btn-outline-secondary" title="Show / hide password" aria-label="Show or hide password"
+                      onclick="const i = this.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; this.firstElementChild.className = i.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';"><i class="bi bi-eye"></i></button>
             </div>
             <div class="form-text">
               <i class="bi bi-info-circle me-1"></i>
@@ -178,11 +180,13 @@
               <span class="input-group-text bg-light border-end-0">
                 <i class="bi bi-lock-fill text-muted"></i>
               </span>
-              <%= form.password_field :password_confirmation, class: "form-control border-start-0 ps-0", placeholder: "Confirm password" %>
+              <%= form.password_field :password_confirmation, class: "form-control border-start-0 ps-0", autocomplete: "new-password", placeholder: "Confirm password" %>
+              <button type="button" class="btn btn-outline-secondary" title="Show / hide password" aria-label="Show or hide password"
+                      onclick="const i = this.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; this.firstElementChild.className = i.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';"><i class="bi bi-eye"></i></button>
             </div>
             <div class="form-text">
               <i class="bi bi-info-circle me-1"></i>
-              Re-enter the same password
+              Re-enter the same password, or leave both blank
             </div>
           </div>
         </div>
