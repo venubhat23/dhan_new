@@ -1,5 +1,8 @@
 class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
-  before_action :authenticate_customer!, except: [:products, :banners, :featured_products]
+  # The mobile app opens these two pages with the admin login as well.
+  ADMIN_PAGES = [:bookings, :customer_profile].freeze
+  before_action :authenticate_customer!, except: [:products, :banners, :featured_products] + ADMIN_PAGES
+  before_action :authenticate_customer_or_admin!, only: ADMIN_PAGES
   before_action :set_category, only: [:category_details, :category_products]
   before_action :set_product, only: [:product_details, :check_delivery]
 
@@ -387,15 +390,21 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     per_page = params[:per_page]&.to_i || 20
     per_page = [per_page, 50].min
 
-    # Mobile API is only for customers
-    customer = current_customer
-    return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
+    # Customers see their own bookings; an admin login sees every customer's.
+    if @current_admin
+      scope = Booking.where.not(status: 'draft')
+      user_type = 'admin'
+    else
+      customer = current_customer
+      return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
-    @bookings = customer.bookings.recent.includes(:booking_items => :product)
-    user_type = 'customer'
+      scope = customer.bookings
+      user_type = 'customer'
+    end
+    @bookings = scope.recent.includes(:franchise, :booking_items => :product)
 
-    # Filter chips (first 4 admin stages) with this customer's count for each.
-    status_counts = customer.bookings.where(status: Booking::MY_BOOKINGS_FILTER_STATUSES).group(:status).count
+    # Filter chips (first 4 admin stages) with the count for each.
+    status_counts = scope.where(status: Booking::MY_BOOKINGS_FILTER_STATUSES).group(:status).count
     status_filters = Booking.my_bookings_status_filters.map { |f| f.merge(count: status_counts[f[:value]].to_i) }
 
     # Filter by status if provided
@@ -480,6 +489,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # GET /api/v1/mobile/ecommerce/profile
   def customer_profile
+    return render_admin_profile if @current_admin
+
     customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
 
@@ -1738,6 +1749,34 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     }
 
     base
+  end
+
+  def authenticate_customer_or_admin!
+    token = request.headers['Authorization'].to_s.split(' ').last
+    account = Api::V1::App::BaseController.account_from_token(token) if token.present?
+    return @current_admin = account if account.is_a?(User)
+
+    authenticate_customer!
+  end
+
+  # Same keys as the customer profile, filled from the admin's own account.
+  def render_admin_profile
+    admin = @current_admin
+    data = {
+      id: admin.id,
+      customer_type: nil,
+      user_type: 'admin',
+      full_name: [admin.first_name, admin.last_name].compact_blank.join(' '),
+      email: admin.email,
+      mobile: admin.mobile
+    }
+    %i[whatsapp_number address gender marital_status birth_date pan_no gst_no company_name occupation
+       annual_income nationality blood_group emergency_contact_name emergency_contact_number
+       preferred_language longitude latitude notes status].each { |key| data[key] = admin.try(key) }
+    data[:statistics] = { total_orders: 0, total_bookings: 0, total_spent: 0.0, member_since: admin.created_at }
+    data[:recent_activity] = { orders: [], bookings: [] }
+
+    json_response({ success: true, data: data, message: 'Profile retrieved successfully' })
   end
 
   def format_booking_data(booking, basic: false)
