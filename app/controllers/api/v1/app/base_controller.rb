@@ -36,6 +36,22 @@ class Api::V1::App::BaseController < ActionController::API
     "#{Rails.application.secret_key_base}:mobile-app"
   end
 
+  # The active admin User / DeliveryPerson an app token belongs to, or nil.
+  # Lets the shared Mobile::SettingsController pages accept these tokens too.
+  def self.account_from_token(token)
+    payload = JWT.decode(token, secret, true, algorithm: 'HS256').first
+    case payload['kind']
+    when 'admin'
+      user = User.find_by(id: payload['id'])
+      user if user && user.user_type == 'admin' && user.status != false && user.deleted_at.nil?
+    when 'delivery_person'
+      dp = DeliveryPerson.find_by(id: payload['id'])
+      dp if dp&.status
+    end
+  rescue JWT::DecodeError # includes ExpiredSignature
+    nil
+  end
+
   private
 
   def authenticate!

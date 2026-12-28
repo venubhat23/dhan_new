@@ -1,7 +1,10 @@
 require 'bcrypt'
 
 class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
-  before_action :authenticate_customer!
+  # Terms and contact are the same for everyone, so admin and delivery logins can open them too.
+  SHARED_PAGES = [:terms_and_conditions, :contact_us].freeze
+  before_action :authenticate_customer!, except: SHARED_PAGES
+  before_action :authenticate_any_app_user!, only: SHARED_PAGES
 
   # GET /api/v1/mobile/settings/profile
   def profile
@@ -255,7 +258,7 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
   # Contact details come from Admin > Business Settings (business_config).
   def contact_us
     user = current_user
-    unless user.is_a?(Customer) || user.is_a?(User)
+    unless user.is_a?(Customer) || user.is_a?(User) || user.is_a?(DeliveryPerson)
       return render json: { success: false, message: 'Invalid user role' }, status: :unauthorized
     end
 
@@ -327,6 +330,12 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
   end
 
   private
+
+  def authenticate_any_app_user!
+    token = request.headers['Authorization'].to_s.split(' ').last
+    @current_user = Api::V1::App::BaseController.account_from_token(token) if token.present?
+    authenticate_customer! unless @current_user
+  end
 
   def get_terms_content
     # You can store this in database or return static content
