@@ -1,5 +1,7 @@
 # Admin app — bookings. Same model logic as /admin/bookings.
 class Api::V1::App::BookingsController < Api::V1::App::BaseController
+  include Api::V1::App::BookingStats
+
   before_action :require_admin!
   before_action :set_booking, except: [:index, :create, :payment_reminders]
 
@@ -21,7 +23,10 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
 
     rows, meta = paginate(scope.order(Arel.sql('COALESCE(bookings.booking_date, bookings.created_at) DESC, bookings.id DESC')))
     preload_invoices(rows)
-    render_success(rows.map { |b| booking_json(b) }, meta: meta)
+    body = { success: true, data: rows.map { |b| booking_json(b) }, meta: meta }
+    # Covers every booking matching the filters, so the first page is enough.
+    body[:stats] = booking_stats(scope) if page == 1
+    render json: body
   rescue Date::Error
     render_error('Invalid date, use YYYY-MM-DD')
   end
@@ -184,17 +189,22 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
   end
 
   # PATCH /bookings/:id/delivery { expected_delivery_date: "2026-11-30", expected_delivery_time: "14:30", delivery_person_id: 3 }
+  # Only the keys sent are changed; null / "" clears. A time needs a date, so clearing the date clears both.
   def update_delivery
     attrs = {}
     if params.key?(:expected_delivery_date)
-      date = params[:expected_delivery_date].presence && Date.iso8601(params[:expected_delivery_date])
-      attrs[:expected_delivery_date] = date
-      attrs[:expected_delivery_time] = nil unless date
+      raw_date = params[:expected_delivery_date].to_s.strip
+      attrs[:expected_delivery_date] = raw_date.present? ? Date.iso8601(raw_date) : nil
+      attrs[:expected_delivery_time] = nil if raw_date.blank?
     end
-    if params[:expected_delivery_time].present?
-      return render_error('Time must be HH:MM (24h)') unless params[:expected_delivery_time].match?(/\A([01]\d|2[0-3]):[0-5]\d\z/)
+    if params.key?(:expected_delivery_time)
+      time = params[:expected_delivery_time].to_s.strip.presence
+      return render_error('Time must be HH:MM (24h)') if time && !time.match?(/\A([01]\d|2[0-3]):[0-5]\d\z/)
 
-      attrs[:expected_delivery_time] = params[:expected_delivery_time]
+      date = attrs.fetch(:expected_delivery_date, @booking.expected_delivery_date)
+      return render_error('Set a delivery date before the time') if time && date.nil?
+
+      attrs[:expected_delivery_time] = time
     end
     if params.key?(:delivery_person_id)
       dp = params[:delivery_person_id].presence && DeliveryPerson.find(params[:delivery_person_id])

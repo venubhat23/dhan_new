@@ -78,7 +78,9 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
       { stop: i + 1, booking_id: b.id, booking_number: b.booking_number,
         customer_name: b.customer_name.presence || b.customer&.display_name,
         customer_phone: b.customer_phone.presence || b.customer&.mobile,
-        expected_delivery_time: b.expected_delivery_time, due_amount: money(b.total_amount.to_f - booking_paid_amount(b)),
+        expected_delivery_date: b.expected_delivery_date&.iso8601,
+        expected_delivery_time: b.expected_delivery_time, expected_delivery_time_label: b.expected_delivery_time_label,
+        due_amount: money(b.total_amount.to_f - booking_paid_amount(b)),
         status: b.status, status_label: Booking.status_label(b.status) }.merge(location_json(b))
     end
     points = stops.map { |s| s[:latitude] && s[:longitude] ? "#{s[:latitude]},#{s[:longitude]}" : s[:address] }.compact_blank

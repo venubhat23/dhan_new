@@ -105,6 +105,7 @@ module Api::V1::App::Serializers
       area: c&.try(:landmark),
       expected_delivery_date: b.expected_delivery_date&.iso8601,
       expected_delivery_time: b.expected_delivery_time,
+      expected_delivery_time_label: b.expected_delivery_time_label,
       delivery_person: b.delivery_person && { id: b.delivery_person.id, name: b.delivery_person.display_name, mobile: b.delivery_person.mobile },
       store: b.store && { id: b.store.id, name: b.store.name },
       items_count: b.booking_items_count || b.booking_items.size,
