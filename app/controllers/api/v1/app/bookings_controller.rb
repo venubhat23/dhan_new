@@ -6,6 +6,7 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
   before_action :set_booking, except: [:index, :create, :payment_reminders]
 
   # GET /bookings?q=&status=&payment_status=&customer_id=&delivery_person_id=&date_from=&date_to=&page=&per_page=
+  # all=true skips pagination.
   def index
     scope = Booking.where.not(status: 'draft').includes(:customer, :delivery_person, :store)
     if params[:q].present?
@@ -21,11 +22,18 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
     scope = scope.where('COALESCE(bookings.booking_date, bookings.created_at) <= ?', Date.parse(params[:date_to]).end_of_day) if params[:date_to].present?
     scope = scope.where(expected_delivery_date: Date.parse(params[:delivery_date])) if params[:delivery_date].present?
 
-    rows, meta = paginate(scope.order(Arel.sql('COALESCE(bookings.booking_date, bookings.created_at) DESC, bookings.id DESC')))
+    ordered = scope.order(Arel.sql('COALESCE(bookings.booking_date, bookings.created_at) DESC, bookings.id DESC'))
+    all = %w[1 true].include?(params[:all].to_s)
+    if all
+      rows = ordered.to_a
+      meta = { page: 1, per_page: rows.size, total_pages: 1, total_count: rows.size }
+    else
+      rows, meta = paginate(ordered)
+    end
     preload_invoices(rows)
     body = { success: true, data: rows.map { |b| booking_json(b) }, meta: meta }
     # Covers every booking matching the filters, so the first page is enough.
-    body[:stats] = booking_stats(scope) if page == 1
+    body[:stats] = booking_stats(scope) if all || page == 1
     render json: body
   rescue Date::Error
     render_error('Invalid date, use YYYY-MM-DD')

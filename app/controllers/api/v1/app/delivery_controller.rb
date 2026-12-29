@@ -2,7 +2,7 @@
 # bookings assigned to them (bookings.delivery_person_id), plus a route map.
 class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   before_action :require_delivery_person!
-  before_action :set_booking, only: [:show, :update_status, :collect_payment]
+  before_action :set_booking, only: [:show, :update_status, :collect_payment, :task, :start_task, :complete_task]
 
   OPEN = %w[ordered_and_delivery_pending packed shipped reconfirm_order shop_pickup].freeze
   # Statuses a delivery person may set.
@@ -49,19 +49,9 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   def collect_payment
     return render_error('Booking is already paid') if @booking.payment_status_paid?
 
-    invoice = booking_invoice(@booking) || @booking.generate_quick_invoice!
-    due = invoice ? invoice.total_amount.to_f - invoice.paid_amount.to_f : @booking.total_amount.to_f
-    amount = params[:amount].present? ? params[:amount].to_f : due
-    return render_error('Please enter a valid amount') if amount <= 0
-    return render_error("Amount is more than the balance due (#{money(due)})") if amount > due + 0.01
+    error = record_collection(params[:amount].presence&.to_f, params[:paid_via])
+    return render_error(error) if error
 
-    if amount >= due - 0.01
-      @booking.paid_via = params[:paid_via] if Booking::PAID_VIA_OPTIONS.key?(params[:paid_via].to_s)
-      @booking.payment_status = :paid
-      @booking.save!
-    else
-      invoice.record_payment!(amount, notes: "Collected by #{current_delivery_person.display_name} (#{params[:paid_via].presence || 'cash'})")
-    end
     @booking_invoice_cache = nil
     render_success(booking_json(@booking.reload), message: 'Payment recorded')
   end
@@ -98,7 +88,107 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
     render_error('Invalid date, use YYYY-MM-DD')
   end
 
+  # ---- /delivery/tasks — the URLs and JSON shape of the old /api/v1/mobile
+  # delivery API, which the delivery app still calls. A task is a booking
+  # assigned to this delivery person (task id = booking id).
+
+  # GET /delivery/tasks/today — open bookings due today or overdue, plus those
+  # without a delivery date.
+  def tasks_today
+    today = Date.current
+    bookings = my_bookings.includes(:customer, :store, booking_items: [:product, :product_variant])
+                          .where(status: OPEN)
+                          .where('expected_delivery_date <= ? OR expected_delivery_date IS NULL', today)
+                          .order(Arel.sql('expected_delivery_date NULLS LAST, expected_delivery_time NULLS LAST, bookings.id')).to_a
+    invoices = Invoice.where(invoice_number: bookings.filter_map(&:invoice_number)).index_by(&:invoice_number)
+    @booking_invoice_cache = bookings.to_h { |b| [b.id, invoices[b.invoice_number]] }
+    completed = my_bookings.where(status: 'delivered', expected_delivery_date: today).count
+    tasks = bookings.map { |b| task_json(b) }
+
+    render_success({
+      summary: { total_tasks: tasks.size + completed, completed: completed, pending: tasks.size, failed: 0,
+                 total_collection: money(tasks.sum { |t| t[:payment][:amount_to_collect] }) },
+      tasks: tasks,
+      route_optimization: { suggested_sequence: tasks.map { |t| t[:id] } }
+    })
+  end
+
+  # GET /delivery/tasks/:id
+  def task
+    render_success({ task: task_json(@booking) })
+  end
+
+  # POST /delivery/tasks/:id/start
+  def start_task
+    return render_error('This booking is already closed', :unprocessable_entity) unless OPEN.include?(@booking.status)
+
+    @booking.mark_as_shipped! unless @booking.shipped?
+    render_success({ task_id: @booking.id, status: 'in_progress', started_at: Time.current.iso8601 }, message: 'Delivery started')
+  end
+
+  # POST /delivery/tasks/:id/complete
+  # { "notes": "", "payment_collected": { "amount": 500, "method": "cash" } }  (both optional)
+  def complete_task
+    return render_error('This booking is already closed', :unprocessable_entity) unless OPEN.include?(@booking.status)
+
+    payment = params[:payment_collected]
+    payment = {} unless payment.respond_to?(:key?)
+    if payment[:amount].to_f.positive? && !@booking.payment_status_paid?
+      error = record_collection(payment[:amount].to_f, payment[:method] || payment[:paid_via])
+      return render_error(error) if error
+    end
+
+    @booking.mark_as_delivered!
+    note = "Delivered by #{current_delivery_person.display_name}#{params[:notes].present? ? " — #{params[:notes]}" : ''}"
+    @booking.update_columns(notes: [@booking.reload.notes.presence, note].compact.join("\n"))
+    next_id = my_bookings.where(status: OPEN)
+                         .order(Arel.sql('expected_delivery_date NULLS LAST, expected_delivery_time NULLS LAST, bookings.id')).pick(:id)
+    render_success({ task_id: @booking.id, status: 'completed', completed_at: Time.current.iso8601,
+                     payment_status: @booking.payment_status, next_task_id: next_id },
+                   message: 'Delivery completed successfully')
+  end
+
   private
+
+  TASK_STATUSES = { 'packed' => 'in_progress', 'shipped' => 'in_progress', 'shop_pickup' => 'in_progress',
+                    'delivered' => 'completed', 'cancelled' => 'cancelled', 'returned' => 'returned', 'refund' => 'refund' }.freeze
+
+  # Records money collected for @booking (nil amount = the full balance).
+  # Returns an error message, or nil when recorded.
+  def record_collection(amount, paid_via)
+    invoice = booking_invoice(@booking) || @booking.generate_quick_invoice!
+    due = invoice ? invoice.total_amount.to_f - invoice.paid_amount.to_f : @booking.total_amount.to_f
+    amount ||= due
+    return 'Please enter a valid amount' if amount <= 0
+    return "Amount is more than the balance due (#{money(due)})" if amount > due + 0.01
+
+    if amount >= due - 0.01
+      @booking.paid_via = paid_via if Booking::PAID_VIA_OPTIONS.key?(paid_via.to_s)
+      @booking.payment_status = :paid
+      @booking.save!
+    else
+      invoice.record_payment!(amount, notes: "Collected by #{current_delivery_person.display_name} (#{paid_via.presence || 'cash'})")
+    end
+    nil
+  end
+
+  def task_json(b)
+    place = location_json(b)
+    due = money(b.total_amount.to_f - booking_paid_amount(b))
+    {
+      id: b.id, type: 'order', order_number: b.booking_number,
+      customer: { name: b.customer_name.presence || b.customer&.display_name,
+                  mobile: b.customer_phone.presence || b.customer&.mobile,
+                  address: place[:address], landmark: b.customer&.try(:landmark), pincode: b.customer&.try(:pincode),
+                  latitude: place[:latitude], longitude: place[:longitude], maps_url: place[:maps_url] },
+      items: b.booking_items.map { |i| line = booking_item_json(i); { product_name: line[:name], quantity: line[:quantity], unit: line[:unit] } },
+      payment: { method: b.payment_method, amount_to_collect: due, status: b.payment_status, total_amount: money(b.total_amount) },
+      delivery_date: b.expected_delivery_date&.iso8601, delivery_slot: b.expected_delivery_time_label,
+      priority: 'normal', status: TASK_STATUSES.fetch(b.status, 'pending'),
+      booking_status: b.status, booking_status_label: Booking.status_label(b.status),
+      special_instructions: b.notes
+    }
+  end
 
   def my_bookings
     Booking.where(delivery_person_id: current_delivery_person.id).where.not(status: 'draft')
