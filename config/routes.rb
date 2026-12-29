@@ -31,6 +31,8 @@ Rails.application.routes.draw do
         get :realtime_data
         post :bulk_mark_paid
         post :bulk_mark_delivered
+        get :delivery_people_options
+        post :bulk_assign_delivery_person
         get :pending
         get :confirmed
         get :processing
@@ -297,6 +299,8 @@ Rails.application.routes.draw do
         get :store_booking
         post :bulk_mark_paid
         post :bulk_mark_delivered
+        get :delivery_people_options
+        post :bulk_assign_delivery_person
         # Status filters
         get :pending
         get :confirmed
@@ -1095,6 +1099,7 @@ Rails.application.routes.draw do
         post  'bookings/:id/mark_paid',         to: 'bookings#mark_paid'
         post  'bookings/:id/partial_payment',   to: 'bookings#partial_payment'
         patch 'bookings/:id/delivery',          to: 'bookings#update_delivery'
+        post  'bookings/bulk_assign_delivery',  to: 'bookings#bulk_assign_delivery'
         get   'bookings/:id/whatsapp',          to: 'bookings#whatsapp'
 
         get  'vendors',                         to: 'vendors#index'
@@ -1112,6 +1117,7 @@ Rails.application.routes.draw do
         # Old delivery-app paths, answered with the assigned bookings.
         get   'delivery/tasks/today',                  to: 'delivery#tasks_today'
         get   'delivery/tasks/:id',                    to: 'delivery#task'
+        post  'delivery/tasks/bulk_complete',          to: 'delivery#bulk_complete'
         post  'delivery/tasks/:id/start',              to: 'delivery#start_task'
         post  'delivery/tasks/:id/complete',           to: 'delivery#complete_task'
       end

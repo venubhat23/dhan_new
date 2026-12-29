@@ -3,7 +3,7 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
   include Api::V1::App::BookingStats
 
   before_action :require_admin!
-  before_action :set_booking, except: [:index, :create, :payment_reminders]
+  before_action :set_booking, except: [:index, :create, :payment_reminders, :bulk_assign_delivery]
 
   # GET /bookings?q=&status=&payment_status=&customer_id=&delivery_person_id=&date_from=&date_to=&page=&per_page=
   # all=true skips pagination.
@@ -222,6 +222,25 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
     render_success(booking_json(@booking.reload), message: 'Delivery details updated')
   rescue Date::Error
     render_error('Invalid date, use YYYY-MM-DD')
+  end
+
+  # POST /bookings/bulk_assign_delivery { booking_ids: [101, 102], delivery_person_id: 3 }
+  # Same rule as the web list: only open bookings are assigned, others are skipped.
+  def bulk_assign_delivery
+    ids = Array(params[:booking_ids]).map(&:to_i).select(&:positive?).uniq
+    return render_error('booking_ids is required', :unprocessable_entity) if ids.empty?
+
+    dp = DeliveryPerson.active.find_by(id: params[:delivery_person_id])
+    return render_error('Please choose an active delivery person', :unprocessable_entity) unless dp
+
+    open_ids = Booking.where(id: ids, status: Booking::OPEN_DELIVERY_STATUSES).pluck(:id)
+    return render_error('None of the selected bookings are open for delivery', :unprocessable_entity) if open_ids.empty?
+
+    Booking.where(id: open_ids).update_all(delivery_person_id: dp.id, delivery_person: dp.full_name,
+                                           delivery_contact: dp.mobile, updated_at: Time.current)
+    render_success({ delivery_person_id: dp.id, delivery_person_name: dp.full_name, assigned_count: open_ids.size,
+                     assigned_ids: open_ids, skipped_ids: ids - open_ids },
+                   message: "#{open_ids.size} of #{ids.size} bookings assigned to #{dp.full_name}")
   end
 
   # GET /bookings/:id/whatsapp — ready-to-open wa.me links + message texts

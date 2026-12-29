@@ -455,8 +455,8 @@
         <% end %>
       <% end %>
       <%# Pinned to the top of the screen so it stays visible while ticking rows anywhere in the list. %>
-      <div id="bulkPaidBar" class="align-items-center gap-2 px-3 py-2 bg-success-subtle border border-success rounded-pill shadow"
-           style="display: none; position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 2000;">
+      <div id="bulkPaidBar" class="align-items-center justify-content-center flex-wrap gap-2 px-3 py-2 bg-success-subtle border border-success rounded-4 shadow"
+           style="display: none; position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 2000; width: max-content; max-width: calc(100% - 16px);">
         <span class="small fw-semibold"><span id="bulkPaidCount">0</span> selected</span>
         <button type="submit" form="bulkPaidForm" class="btn btn-success btn-sm" id="bulkPaidBtn">
           <i class="bi bi-check-circle me-1"></i>Mark as Paid (<span class="bulk-n">0</span>)
@@ -465,6 +465,9 @@
                 formaction="<%= polymorphic_path([:bulk_mark_delivered, booking_area, :bookings]) %>"
                 data-turbo-confirm="Mark the selected bookings as delivered?">
           <i class="bi bi-truck me-1"></i>Mark as Delivered (<span class="bulk-n">0</span>)
+        </button>
+        <button type="button" class="btn btn-dark btn-sm" id="bulkAssignBtn" onclick="openAssignDeliveryModal()">
+          <i class="bi bi-person-check me-1"></i>Assign Delivery (<span class="bulk-n">0</span>)
         </button>
         <button type="button" class="btn btn-link btn-sm text-secondary" onclick="document.querySelectorAll('.bulk-paid-checkbox, #bulkPaidSelectAll').forEach(cb => { cb.checked = false; }); window.refreshBulkPaid?.();">Clear</button>
       </div>
@@ -495,7 +498,9 @@
                     <input class="form-check-input bulk-paid-checkbox" type="checkbox" name="booking_ids[]"
                            value="<%= booking.id %>" form="bulkPaidForm"
                            data-payable="<%= payable %>" data-deliverable="<%= deliverable %>"
-                           title="Select for bulk Mark as Paid / Delivered">
+                           data-assignable="<%= Booking::OPEN_DELIVERY_STATUSES.include?(booking.status) %>"
+                           data-assigned="<%= booking.delivery_person_id.present? %>"
+                           title="Select for bulk Mark as Paid / Delivered / Assign Delivery">
                   <% end %>
                 </td>
                 <td class="align-middle">
@@ -596,6 +601,12 @@
                     <div class="mt-2">
                       <%= render 'admin/bookings/delivery_date_button', booking: booking, show_time: false %>
                     </div>
+                    <%# booking[:delivery_person] is the saved name; the association would be a query per row. %>
+                    <% if booking.delivery_person_id.present? && booking[:delivery_person].present? %>
+                      <span class="badge bg-primary-subtle text-primary mt-1" title="Assigned delivery person">
+                        <i class="bi bi-truck me-1"></i><%= booking[:delivery_person] %>
+                      </span>
+                    <% end %>
                   </div>
                 </td>
                 <td class="align-middle">
@@ -2431,6 +2442,7 @@ td .d-flex.gap-2 {
 <%= render 'admin/bookings/delivery_date_modal' %>
 <%= render 'admin/bookings/invoice_sent_script' %>
 <%= render 'admin/bookings/mark_paid_modal' %>
+<%= render 'admin/bookings/assign_delivery_modal' %>
 
 <script>
   (function() {
@@ -2535,7 +2547,7 @@ td .d-flex.gap-2 {
       const count = document.getElementById('bulkPaidCount');
       if (count) count.textContent = checked;
       // Each button counts only the ticked rows it applies to.
-      [['bulkPaidBtn', 'payable'], ['bulkDeliveredBtn', 'deliverable']].forEach(([id, flag]) => {
+      [['bulkPaidBtn', 'payable'], ['bulkDeliveredBtn', 'deliverable'], ['bulkAssignBtn', 'assignable']].forEach(([id, flag]) => {
         const btn = document.getElementById(id);
         if (!btn) return;
         const n = document.querySelectorAll(`.bulk-paid-checkbox[data-${flag}="true"]:checked`).length;

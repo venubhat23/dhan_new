@@ -459,6 +459,11 @@ class StoreAdmin::BookingsController < StoreAdmin::ApplicationController
 
   private
 
+  # Bookings this login may bulk-assign (BookingListActions).
+  def bulk_assignable_bookings
+    store_bookings
+  end
+
   def set_booking
     @booking = store_bookings.find(params[:id])
   rescue ActiveRecord::RecordNotFound

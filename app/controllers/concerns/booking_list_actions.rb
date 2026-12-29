@@ -70,6 +70,38 @@ module BookingListActions
     render json: { success: true, booking_id: @booking.id, sent: sent, label: @booking.invoice_sent_label }
   end
 
+  # Active delivery people for the list's Assign Delivery modal, each with the
+  # number of open bookings they already have.
+  def delivery_people_options
+    open_counts = Booking.where(status: Booking::OPEN_DELIVERY_STATUSES).where.not(delivery_person_id: nil)
+                         .group(:delivery_person_id).count
+    people = DeliveryPerson.active.order(:first_name, :last_name).map do |dp|
+      { id: dp.id, name: dp.full_name, mobile: dp.mobile, open_count: open_counts[dp.id].to_i }
+    end
+    render json: { success: true, delivery_people: people }
+  end
+
+  # Assign the ticked bookings to one delivery person. Same columns as
+  # assign_delivery_person; the delivery app lists bookings by
+  # delivery_person_id, so they show there right away.
+  def bulk_assign_delivery_person
+    dp = DeliveryPerson.active.find_by(id: params[:delivery_person_id])
+    return render json: { success: false, error: 'Please choose an active delivery person.' }, status: :unprocessable_entity unless dp
+
+    ids = Array(params[:booking_ids]).compact_blank.uniq
+    assigned = bulk_assignable_bookings.where(id: ids, status: Booking::OPEN_DELIVERY_STATUSES)
+                                       .update_all(delivery_person_id: dp.id, delivery_person: dp.full_name,
+                                                   delivery_contact: dp.mobile, updated_at: Time.current)
+    if assigned.zero?
+      return render json: { success: false, error: 'None of the selected bookings are open for delivery.' }, status: :unprocessable_entity
+    end
+
+    message = "#{helpers.pluralize(assigned, 'booking')} assigned to #{dp.full_name}."
+    skipped = ids.size - assigned
+    message += " #{skipped} skipped (already closed)." if skipped.positive?
+    render json: { success: true, assigned: assigned, skipped: skipped, message: message }
+  end
+
   private
 
   def load_bookings_list(base_scope)

@@ -4,7 +4,7 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   before_action :require_delivery_person!
   before_action :set_booking, only: [:show, :update_status, :collect_payment, :task, :start_task, :complete_task]
 
-  OPEN = %w[ordered_and_delivery_pending packed shipped reconfirm_order shop_pickup].freeze
+  OPEN = Booking::OPEN_DELIVERY_STATUSES
   # Statuses a delivery person may set.
   ALLOWED = %w[shipped delivered].freeze
 
@@ -137,9 +137,7 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
       return render_error(error) if error
     end
 
-    @booking.mark_as_delivered!
-    note = "Delivered by #{current_delivery_person.display_name}#{params[:notes].present? ? " — #{params[:notes]}" : ''}"
-    @booking.update_columns(notes: [@booking.reload.notes.presence, note].compact.join("\n"))
+    deliver!(@booking)
     next_id = my_bookings.where(status: OPEN)
                          .order(Arel.sql('expected_delivery_date NULLS LAST, expected_delivery_time NULLS LAST, bookings.id')).pick(:id)
     render_success({ task_id: @booking.id, status: 'completed', completed_at: Time.current.iso8601,
@@ -147,10 +145,47 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
                    message: 'Delivery completed successfully')
   end
 
+  # POST /delivery/tasks/bulk_complete { "booking_ids": [101, 102], "notes": "" }
+  # Marks many of this person's open bookings delivered. Payment is not touched;
+  # one failing booking does not stop the rest.
+  def bulk_complete
+    ids = Array(params[:booking_ids]).map(&:to_i).select(&:positive?).uniq
+    return render_error('booking_ids is required', :unprocessable_entity) if ids.empty?
+
+    bookings = my_bookings.where(id: ids).index_by(&:id)
+    completed = []
+    failed = []
+    ids.each do |id|
+      booking = bookings[id]
+      if booking.nil?
+        failed << { booking_id: id, message: 'Not assigned to you' }
+      elsif OPEN.exclude?(booking.status)
+        failed << { booking_id: id, message: 'This booking is already closed' }
+      else
+        deliver!(booking)
+        completed << id
+      end
+    rescue StandardError => e
+      Rails.logger.error("bulk_complete booking #{id}: #{e.class} #{e.message}")
+      failed << { booking_id: id, message: e.is_a?(ActiveRecord::RecordInvalid) ? e.message : 'Could not mark as delivered' }
+    end
+    return render_error('None of the bookings could be marked delivered', :unprocessable_entity, failed) if completed.empty?
+
+    render_success({ delivery_person_id: current_delivery_person.id, completed_count: completed.size,
+                     completed_ids: completed, failed: failed },
+                   message: "#{completed.size} of #{ids.size} deliveries completed")
+  end
+
   private
 
   TASK_STATUSES = { 'packed' => 'in_progress', 'shipped' => 'in_progress', 'shop_pickup' => 'in_progress',
                     'delivered' => 'completed', 'cancelled' => 'cancelled', 'returned' => 'returned', 'refund' => 'refund' }.freeze
+
+  def deliver!(booking)
+    booking.mark_as_delivered!
+    note = "Delivered by #{current_delivery_person.display_name}#{params[:notes].present? ? " — #{params[:notes]}" : ''}"
+    booking.update_columns(notes: [booking.reload.notes.presence, note].compact.join("\n"))
+  end
 
   # Records money collected for @booking (nil amount = the full balance).
   # Returns an error message, or nil when recorded.
@@ -175,7 +210,7 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
     place = location_json(b)
     due = money(b.total_amount.to_f - booking_paid_amount(b))
     {
-      id: b.id, type: 'order', order_number: b.booking_number,
+      id: b.id, type: 'order', order_number: b.booking_number, delivery_person_id: b.delivery_person_id,
       customer: { name: b.customer_name.presence || b.customer&.display_name,
                   mobile: b.customer_phone.presence || b.customer&.mobile,
                   address: place[:address], landmark: b.customer&.try(:landmark), pincode: b.customer&.try(:pincode),

@@ -82,6 +82,10 @@ class Booking < ApplicationRecord
   # Delivery Pending stage (user asked 2026-12-06 that pending mean only that).
   PENDING_ORDER_STATUSES = %w[ordered_and_delivery_pending].freeze
 
+  # Still to be delivered: what the delivery app lists as open, and the only
+  # bookings the list page can bulk-assign to a delivery person.
+  OPEN_DELIVERY_STATUSES = %w[ordered_and_delivery_pending packed shipped reconfirm_order shop_pickup].freeze
+
   # Forward path shown as the progress bar on booking lists.
   PROGRESS_STAGES = %w[ordered_and_delivery_pending packed shipped delivered].freeze
 

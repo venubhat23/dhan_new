@@ -832,6 +832,11 @@ class Admin::BookingsController < Admin::ApplicationController
 
   private
 
+  # Bookings this login may bulk-assign (BookingListActions).
+  def bulk_assignable_bookings
+    current_user.franchise? ? Booking.where(user_id: current_user.id) : Booking.all
+  end
+
   def set_booking
     @booking = Booking.find(params[:id])
   end
