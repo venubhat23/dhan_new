@@ -20,17 +20,20 @@ class DeliveryPerson < ApplicationRecord
   validates :last_name, presence: true, length: { minimum: 2, maximum: 50 }
   validates :email, presence: true, uniqueness: { case_sensitive: false }, format: { with: URI::MailTo::EMAIL_REGEXP }
   validates :mobile, presence: true, uniqueness: true
-  validate :mobile_number_format
+  # 10 digits; only checked when changed so older records stay editable.
+  validates :mobile, format: { with: /\A\d{10}\z/, message: 'must be a 10 digit number' },
+                     allow_blank: true, if: :will_save_change_to_mobile?
   validates :vehicle_type, presence: true
   validates :vehicle_number, presence: true, uniqueness: { case_sensitive: false }
   validates :license_number, presence: true, uniqueness: { case_sensitive: false }
-  validates :address, presence: true, length: { minimum: 10 }
+  validates :address, presence: true
   validates :city, presence: true
   validates :state, presence: true
   validates :pincode, presence: true, format: { with: /\A[0-9]{6}\z/, message: "must be a 6-digit number" }
   validates :emergency_contact_name, presence: true
   validates :emergency_contact_mobile, presence: true
-  validate :emergency_contact_mobile_format
+  validates :emergency_contact_mobile, format: { with: /\A\d{10}\z/, message: 'must be a 10 digit number' },
+                                       allow_blank: true, if: :will_save_change_to_emergency_contact_mobile?
   validates :joining_date, presence: true
   validates :salary, presence: true, numericality: { greater_than: 0 }
 
@@ -117,31 +120,11 @@ class DeliveryPerson < ApplicationRecord
     self.password_confirmation = DEFAULT_LOGIN_PASSWORD
   end
 
-  def mobile_number_format
-    return if mobile.blank?
-
-    cleaned = mobile.to_s.gsub(/\D/, '')
-    unless cleaned.match?(/\A\d{10}\z/) || cleaned.match?(/\A\d{12}\z/)
-      errors.add(:mobile, 'must be a 10 or 12 digit number')
-    end
-  end
-
-  def emergency_contact_mobile_format
-    return if emergency_contact_mobile.blank?
-
-    cleaned = emergency_contact_mobile.to_s.gsub(/\D/, '')
-    unless cleaned.match?(/\A\d{10}\z/) || cleaned.match?(/\A\d{12}\z/)
-      errors.add(:emergency_contact_mobile, 'must be a 10 or 12 digit number')
-    end
-  end
-
+  # Digits only, without a leading 0 / 91 / 091 / 0091:
+  # "09190939393" and "+91 91909 39393" both become "9190939393".
   def normalize_mobile_number(number)
     return nil if number.blank?
 
-    # Remove all non-digit characters
-    cleaned = number.to_s.gsub(/\D/, '')
-
-    # Accept 10 or 12 digits as is, keep other lengths for storage
-    cleaned
+    number.to_s.gsub(/\D/, '').sub(/\A(?:0{0,2}91|0)(?=\d{10}\z)/, '')
   end
 end
