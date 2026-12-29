@@ -92,13 +92,12 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   # delivery API, which the delivery app still calls. A task is a booking
   # assigned to this delivery person (task id = booking id).
 
-  # GET /delivery/tasks/today — open bookings due today or overdue, plus those
-  # without a delivery date.
+  # GET /delivery/tasks/today — every open booking assigned to this person,
+  # whatever its delivery date, so a booking shows as soon as it is assigned.
   def tasks_today
     today = Date.current
     bookings = my_bookings.includes(:customer, :store, booking_items: [:product, :product_variant])
                           .where(status: OPEN)
-                          .where('expected_delivery_date <= ? OR expected_delivery_date IS NULL', today)
                           .order(Arel.sql('expected_delivery_date NULLS LAST, expected_delivery_time NULLS LAST, bookings.id')).to_a
     invoices = Invoice.where(invoice_number: bookings.filter_map(&:invoice_number)).index_by(&:invoice_number)
     @booking_invoice_cache = bookings.to_h { |b| [b.id, invoices[b.invoice_number]] }
