@@ -3,16 +3,26 @@ class Api::V1::App::CustomersController < Api::V1::App::BaseController
   before_action :require_admin!
   before_action :set_customer, only: [:show, :update]
 
-  # GET /customers?q=kal&page=&per_page=
+  # GET /customers?customer=kal&page=&per_page=
+  # Search text goes in `customer` (`search` and `q` work too): part of a name,
+  # mobile, email or area. Blank lists everyone. all=true skips pagination.
   def index
     scope = Customer.all
-    if params[:q].present?
-      q = "%#{Customer.sanitize_sql_like(params[:q].strip)}%"
+    text = (params[:customer].presence || params[:search].presence || params[:q]).to_s.strip
+    if text.present?
+      q = "%#{Customer.sanitize_sql_like(text)}%"
       scope = scope.where('full_name ILIKE :q OR mobile ILIKE :q OR email ILIKE :q OR landmark ILIKE :q', q: q)
     end
     scope = scope.where(is_b2b: true) if params[:b2b] == '1'
-    rows, meta = paginate(scope.order(:full_name))
-    render_success(rows.map { |c| customer_json(c) }, meta: meta)
+    scope = scope.order(:full_name, :id)
+
+    if %w[1 true].include?(params[:all].to_s)
+      rows = scope.to_a
+      meta = { page: 1, per_page: rows.size, total_pages: 1, total_count: rows.size }
+    else
+      rows, meta = paginate(scope)
+    end
+    render_success(rows.map { |c| customer_json(c, full: true) }, meta: meta)
   end
 
   # GET /customers/:id — profile + recent bookings + amount due
