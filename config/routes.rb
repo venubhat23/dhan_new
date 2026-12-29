@@ -1109,6 +1109,11 @@ Rails.application.routes.draw do
         patch 'delivery/bookings/:id/status',          to: 'delivery#update_status'
         post  'delivery/bookings/:id/collect_payment', to: 'delivery#collect_payment'
         get   'delivery/route',                        to: 'delivery#route'
+        # Old delivery-app paths, answered with the assigned bookings.
+        get   'delivery/tasks/today',                  to: 'delivery#tasks_today'
+        get   'delivery/tasks/:id',                    to: 'delivery#task'
+        post  'delivery/tasks/:id/start',              to: 'delivery#start_task'
+        post  'delivery/tasks/:id/complete',           to: 'delivery#complete_task'
       end
     end
   end
