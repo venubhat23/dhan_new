@@ -1,7 +1,7 @@
 # Admin app — vendors and vendor purchases (same VendorPurchase model logic as
 # /admin/vendor_purchases: saving a purchase creates its stock batches).
 class Api::V1::App::VendorsController < Api::V1::App::BaseController
-  before_action :require_admin!
+  before_action :require_staff!
 
   # GET /vendors?q=&active=1
   def index

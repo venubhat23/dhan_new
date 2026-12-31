@@ -1,6 +1,6 @@
 # Admin app — customers: search as you type, view, create, edit.
 class Api::V1::App::CustomersController < Api::V1::App::BaseController
-  before_action :require_admin!
+  before_action :require_staff!
   before_action :set_customer, only: [:show, :update]
 
   # GET /customers?customer=kal&page=&per_page=

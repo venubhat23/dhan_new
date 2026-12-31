@@ -1168,6 +1168,7 @@ Rails.application.routes.draw do
 
     get  'ecommerce/profile', to: 'ecommerce#customer_profile'
     put  'ecommerce/profile', to: 'ecommerce#update_profile'
+    patch 'ecommerce/profile', to: 'ecommerce#update_profile'
 
     post 'settings/change_password', to: 'settings#change_password'
     get  'settings/terms',           to: 'settings#terms_and_conditions'

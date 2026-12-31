@@ -94,6 +94,69 @@ class DeliveryPerson < ApplicationRecord
     ((Date.current - joining_date) / 365.25).to_i
   end
 
+  # The User row created with this delivery person (matched by email).
+  def login_user
+    User.find_by(email: email_in_database || email, user_type: 'delivery_person') if email.present?
+  end
+
+  # Login accepts the password of either record.
+  def login_password?(password)
+    (password_digest.present? && authenticate(password).present?) || login_user&.valid_password?(password) || false
+  end
+
+  def change_login_password!(password)
+    user = login_user
+    transaction do
+      self.password = password
+      self.auto_generated_password = password # readable copy on the admin page
+      save!(validate: false)
+      if user
+        user.password = user.password_confirmation = password
+        user.save!(validate: false)
+      end
+    end
+  end
+
+  # Profile edit from the mobile app. Blank values are ignored, and only the
+  # fields sent are validated, so gaps in older records don't block the edit.
+  # Returns the error messages ([] = saved).
+  def update_own_profile(attrs)
+    attrs = attrs.to_h.symbolize_keys.compact_blank
+    full = attrs.delete(:full_name).to_s.split
+    if full.any?
+      attrs[:first_name] ||= full.first
+      attrs[:last_name] ||= full.drop(1).join(' ').presence || last_name
+    end
+    number = attrs.delete(:emergency_contact_number)
+    attrs[:emergency_contact_mobile] ||= number if number
+    if attrs[:vehicle_type] && !self.class.vehicle_types.key?(attrs[:vehicle_type].to_s)
+      return ["Vehicle type must be one of #{self.class.vehicle_types.keys.join(', ')}"]
+    end
+    return ['Nothing to update'] if attrs.empty?
+
+    user = login_user
+    assign_attributes(attrs)
+    valid?
+    if user && will_save_change_to_email? && User.where('LOWER(email) = ?', email).where.not(id: user.id).exists?
+      errors.add(:email, 'has already been taken')
+    end
+    # users.mobile has a unique index
+    if user && will_save_change_to_mobile? && User.where(mobile: mobile).where.not(id: user.id).exists?
+      errors.add(:mobile, 'has already been taken')
+    end
+    messages = errors.select { |e| attrs.key?(e.attribute) }.map(&:full_message).uniq
+    return messages if messages.any?
+
+    transaction do
+      save!(validate: false)
+      if user
+        user.assign_attributes(slice(:first_name, :last_name, :email, :mobile, :address, :city, :state, :pincode))
+        user.save!(validate: false)
+      end
+    end
+    []
+  end
+
   private
 
   def normalize_attributes

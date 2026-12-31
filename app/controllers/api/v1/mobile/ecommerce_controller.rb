@@ -1,7 +1,7 @@
 class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # The mobile app opens these two pages with the admin login as well.
   ADMIN_PAGES = [:bookings, :customer_profile].freeze
-  before_action :authenticate_customer!, except: [:products, :banners, :featured_products] + ADMIN_PAGES
+  before_action :authenticate_customer_or_delivery_person!, except: [:products, :banners, :featured_products] + ADMIN_PAGES
   before_action :authenticate_customer_or_admin!, only: ADMIN_PAGES
   before_action :set_category, only: [:category_details, :category_products]
   before_action :set_product, only: [:product_details, :check_delivery]
@@ -390,10 +390,14 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     per_page = params[:per_page]&.to_i || 20
     per_page = [per_page, 50].min
 
-    # Customers see their own bookings; an admin login sees every customer's.
+    # Customers see their own bookings; an admin login sees every customer's;
+    # a delivery person sees the ones assigned to them.
     if @current_admin
       scope = Booking.where.not(status: 'draft')
       user_type = 'admin'
+    elsif current_delivery_login
+      scope = current_delivery_login.bookings.where.not(status: 'draft')
+      user_type = 'delivery_person'
     else
       customer = current_customer
       return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
@@ -438,13 +442,14 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # GET /api/v1/mobile/ecommerce/orders
   def orders
     customer = current_customer
-    return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
+    return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer || current_delivery_login
 
     page = params[:page]&.to_i || 1
     per_page = params[:per_page]&.to_i || 20
     per_page = [per_page, 50].min
 
-    @orders = customer.orders.recent.includes(:order_items => :product)
+    # A delivery login has no orders of its own: empty list.
+    @orders = (customer ? customer.orders : Order.none).recent.includes(:order_items => :product)
 
     # Filter by status if provided
     @orders = @orders.where(status: params[:status]) if params[:status].present?
@@ -490,6 +495,7 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # GET /api/v1/mobile/ecommerce/profile
   def customer_profile
     return render_admin_profile if @current_admin
+    return render_delivery_profile if current_delivery_login
 
     customer = current_customer
     return json_response({ success: false, message: 'Customer not found' }, :not_found) unless customer
@@ -549,6 +555,8 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
 
   # PUT /api/v1/mobile/ecommerce/profile
   def update_profile
+    return update_delivery_profile if current_delivery_login
+
     Rails.logger.info "=== UPDATE PROFILE START ==="
     Rails.logger.info "Current user: #{@current_user.inspect}"
     Rails.logger.info "Params received: #{params.except(:controller, :action).inspect}"
@@ -945,13 +953,13 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
   # GET /api/v1/mobile/ecommerce/subscriptions
   def subscriptions
     customer = @current_user if @current_user.is_a?(Customer)
-    return render json: { success: false, message: 'Customer not found' }, status: :not_found unless customer
+    return render json: { success: false, message: 'Customer not found' }, status: :not_found unless customer || current_delivery_login
 
     page = params[:page]&.to_i || 1
     per_page = params[:per_page]&.to_i || 20
     per_page = [per_page, 50].min
 
-    @subscriptions = MilkSubscription.where(customer: customer).includes(:product, :milk_delivery_tasks)
+    @subscriptions = (customer ? MilkSubscription.where(customer: customer) : MilkSubscription.none).includes(:product, :milk_delivery_tasks)
 
     # Filter by status if provided
     @subscriptions = @subscriptions.where(status: params[:status]) if params[:status].present?
@@ -1756,7 +1764,39 @@ class Api::V1::Mobile::EcommerceController < Api::V1::Mobile::BaseController
     account = Api::V1::App::BaseController.account_from_token(token) if token.present?
     return @current_admin = account if account.is_a?(User)
 
-    authenticate_customer!
+    authenticate_customer_or_delivery_person!
+  end
+
+  # Same keys as the customer profile, plus the delivery person's own fields.
+  def render_delivery_profile(message = 'Profile retrieved successfully')
+    dp = current_delivery_login
+    data = {
+      id: dp.id, customer_type: nil, user_type: 'delivery_person',
+      full_name: dp.display_name, first_name: dp.first_name, last_name: dp.last_name,
+      email: dp.email, mobile: dp.mobile, address: dp.address, city: dp.city, state: dp.state, pincode: dp.pincode,
+      vehicle_type: dp.vehicle_type, vehicle_number: dp.vehicle_number, license_number: dp.license_number,
+      emergency_contact_name: dp.emergency_contact_name, emergency_contact_number: dp.emergency_contact_mobile,
+      joining_date: dp.joining_date, status: dp.status
+    }
+    %i[whatsapp_number gender marital_status birth_date pan_no gst_no company_name occupation annual_income
+       nationality blood_group preferred_language longitude latitude notes].each { |key| data[key] = nil }
+    data[:statistics] = { total_orders: 0, total_bookings: dp.bookings.where.not(status: 'draft').count,
+                          total_spent: 0.0, member_since: dp.created_at }
+    data[:recent_activity] = { orders: [], bookings: [] }
+
+    json_response({ success: true, data: data, message: message })
+  end
+
+  # Salary, status, joining date and bank details stay admin-only.
+  def update_delivery_profile
+    source = %i[customer delivery_person ecommerce].map { |k| params[k] }.find(&:present?) || params
+    attrs = source.permit(:full_name, :first_name, :last_name, :email, :mobile, :address, :city, :state, :pincode,
+                          :vehicle_type, :vehicle_number, :license_number, :emergency_contact_name,
+                          :emergency_contact_number, :emergency_contact_mobile).to_h
+    errors = current_delivery_login.update_own_profile(attrs)
+    return render_delivery_profile('Profile updated successfully') if errors.empty?
+
+    json_response({ success: false, message: errors.to_sentence, errors: errors }, :unprocessable_entity)
   end
 
   # Same keys as the customer profile, filled from the admin's own account.

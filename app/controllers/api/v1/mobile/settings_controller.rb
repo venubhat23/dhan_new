@@ -3,7 +3,9 @@ require 'bcrypt'
 class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
   # Terms and contact are the same for everyone, so admin and delivery logins can open them too.
   SHARED_PAGES = [:terms_and_conditions, :contact_us].freeze
-  before_action :authenticate_customer!, except: SHARED_PAGES
+  DELIVERY_PAGES = [:change_password, :helpdesk].freeze
+  before_action :authenticate_customer!, except: SHARED_PAGES + DELIVERY_PAGES
+  before_action :authenticate_customer_or_delivery_person!, only: DELIVERY_PAGES
   before_action :authenticate_any_app_user!, only: SHARED_PAGES
 
   # GET /api/v1/mobile/settings/profile
@@ -85,6 +87,14 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
     end
 
     Rails.logger.info "Processing password change for: #{user.class.name} ID: #{user.id}"
+
+    if user.is_a?(DeliveryPerson)
+      if old_password.present? && !user.login_password?(old_password)
+        return render json: { success: false, message: 'Current password is incorrect' }, status: :unprocessable_entity
+      end
+      user.change_login_password!(new_password)
+      return render json: { success: true, message: 'Password changed successfully' }
+    end
 
     # Customers log in through their linked User (Devise) or their own
     # password_digest — check the old password against either and set both,
@@ -301,6 +311,7 @@ class Api::V1::Mobile::SettingsController < Api::V1::Mobile::BaseController
     begin
       # Create client request in database
       client_request = ClientRequest.create!(
+        title: params[:title].presence || "App helpdesk: #{helpdesk_params[:description].to_s.truncate(60)}",
         name: helpdesk_params[:name],
         email: helpdesk_params[:email],
         phone_number: helpdesk_params[:phone_number],

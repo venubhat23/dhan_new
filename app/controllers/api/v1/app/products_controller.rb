@@ -1,6 +1,6 @@
 # Admin app — products: type-ahead search, edit, stock adjustment, price list.
 class Api::V1::App::ProductsController < Api::V1::App::BaseController
-  before_action :require_admin!
+  before_action :require_staff!
   before_action :set_product, only: [:show, :update, :adjust_stock, :stock_history]
 
   # GET /products?q=tom&category_id=&status=active&in_stock=1&low_stock=1

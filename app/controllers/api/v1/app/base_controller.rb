@@ -3,7 +3,8 @@
 # Stateless JSON API authenticated with a Bearer JWT issued by
 # Api::V1::App::AuthController. Two kinds of tokens:
 #   kind: 'admin'           → a User with user_type 'admin'
-#   kind: 'delivery_person' → a DeliveryPerson (sees only their own bookings)
+#   kind: 'delivery_person' → a DeliveryPerson (/delivery/* = own bookings only;
+#                             every other endpoint works as for an admin)
 #
 # All business logic is the same model code the web admin uses (Booking,
 # Invoice#record_payment!, VendorPurchase, StockBatch ...), so actions taken in
@@ -79,8 +80,10 @@ class Api::V1::App::BaseController < ActionController::API
     user && user.user_type == 'admin' && user.status != false && user.deleted_at.nil?
   end
 
-  def require_admin!
-    render_error('Admin access only', :forbidden) unless current_admin
+  # Office endpoints (bookings, customers, products, vendors, dashboard) are open
+  # to admin AND delivery logins, by the owner's choice.
+  def require_staff!
+    render_error('Staff access only', :forbidden) unless current_admin || current_delivery_person
   end
 
   def require_delivery_person!

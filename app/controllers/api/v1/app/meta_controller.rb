@@ -1,6 +1,6 @@
 # Admin app — dashboard numbers and dropdown values (statuses, stores, delivery people...).
 class Api::V1::App::MetaController < Api::V1::App::BaseController
-  before_action :require_admin!
+  before_action :require_staff!
 
   # GET /meta
   def show

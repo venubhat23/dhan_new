@@ -90,6 +90,20 @@ class Api::V1::Mobile::BaseController < ApplicationController
     end
   end
 
+  # Accepts a delivery-app login (/api/v1/app/auth/login) as well as a customer.
+  # current_customer stays nil for a delivery person.
+  def authenticate_customer_or_delivery_person!
+    token = request.headers['Authorization'].to_s.split(' ').last
+    account = Api::V1::App::BaseController.account_from_token(token) if token.present?
+    return @current_user = account if account.is_a?(DeliveryPerson)
+
+    authenticate_customer!
+  end
+
+  def current_delivery_login
+    current_user if current_user.is_a?(DeliveryPerson)
+  end
+
   def current_user
     @current_user
   end

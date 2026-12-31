@@ -2,7 +2,7 @@
 class Api::V1::App::BookingsController < Api::V1::App::BaseController
   include Api::V1::App::BookingStats
 
-  before_action :require_admin!
+  before_action :require_staff!
   before_action :set_booking, except: [:index, :create, :payment_reminders, :bulk_assign_delivery]
 
   # GET /bookings?q=&status=&payment_status=&customer_id=&delivery_person_id=&date_from=&date_to=&page=&per_page=
@@ -72,7 +72,7 @@ class Api::V1::App::BookingsController < Api::V1::App::BaseController
       booking_date: bp[:booking_date].presence || Time.current,
       # Store bookings are over-the-counter sales: always Paid + Delivered.
       status: bp[:store_id].present? ? :delivered : Booking::DEFAULT_STATUS,
-      user_id: current_admin.id,
+      user_id: (current_admin || current_delivery_person.login_user)&.id,
       booked_by: bp[:store_id].present? ? 'store' : 'mobile_api'
     )
 
