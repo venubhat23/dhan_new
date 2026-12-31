@@ -3,10 +3,12 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
   before_action :require_admin!
   before_action :set_product, only: [:show, :update, :adjust_stock, :stock_history]
 
-  # GET /products?q=tom&category_id=&status=active&in_stock=1&low_stock=1&page=&per_page=
+  # GET /products?q=tom&category_id=&status=active&in_stock=1&low_stock=1
+  # Always returns ALL matching products in one response, no pagination.
+  # (Older app builds that still ask for page 2+ get an empty list, so nothing duplicates.)
   # q matches name / SKU / barcode, so the app can search as the user types.
   def index
-    scope = Product.includes(:category, :product_variants)
+    scope = Product.includes(:category, :product_variants).with_attached_image
                    .select("products.*, (#{Product::REAL_STOCK_SQL}) AS cached_stock")
     scope = scope.where(status: params[:status]) if params[:status].present?
     scope = scope.where(category_id: params[:category_id]) if params[:category_id].present?
@@ -18,7 +20,9 @@ class Api::V1::App::ProductsController < Api::V1::App::BaseController
     if params[:low_stock] == '1'
       scope = scope.where("(#{Product::REAL_STOCK_SQL}) <= COALESCE(products.low_stock_threshold, 0)")
     end
-    rows, meta = paginate(scope.by_category_order.order('products.name'))
+    rows = scope.by_category_order.order('products.name').to_a
+    meta = { total_count: rows.size }
+    rows = [] if page > 1
     render_success(rows.map { |p| product_json(p) }, meta: meta)
   end
 
