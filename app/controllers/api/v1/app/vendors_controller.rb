@@ -76,4 +76,25 @@ class Api::V1::App::VendorsController < Api::V1::App::BaseController
     vp.update!(attrs)
     render_success(vendor_purchase_json(vp.reload), message: 'Purchase marked as fully paid')
   end
+
+  # POST /vendor_purchases/:id/partial_payment
+  # { "amount": 500, "payment_mode": "upi", "payment_date": "2026-12-31", "notes": "" }  — only amount is required
+  def partial_payment
+    vp = VendorPurchase.find(params[:id])
+    amount = BigDecimal(params[:amount].to_s, exception: false)
+    return render_error('Please enter a valid payment amount') if amount.nil?
+
+    mode = params[:payment_mode].to_s.presence
+    return render_error('Payment mode must be cash, upi or bank') if mode && !VendorPurchase::PAYMENT_MODES.key?(mode)
+
+    date = Date.iso8601(params[:payment_date].to_s) if params[:payment_date].present?
+    vp.record_payment!(amount, mode: mode, date: date, notes: params[:notes])
+    vp.reload
+    render_success(vendor_purchase_json(vp, full: true),
+                   message: vp.payment_status == 'paid' ? 'Purchase fully paid' : 'Partial payment recorded')
+  rescue Date::Error
+    render_error('Invalid date, use YYYY-MM-DD')
+  rescue ArgumentError => e
+    render_error(e.message)
+  end
 end

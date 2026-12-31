@@ -96,6 +96,28 @@ class VendorPurchase < ApplicationRecord
     total_amount - paid_amount
   end
 
+  # Records a part (or the rest) of what is owed on this purchase as a
+  # VendorPayment, which raises paid_amount and posts the payment-made journal.
+  # `mode` is a PAYMENT_MODES key. Raises ArgumentError when it can't be paid.
+  def record_payment!(amount, mode: nil, date: nil, notes: nil)
+    amount = amount.to_d.round(2)
+    raise ArgumentError, 'Please enter a valid payment amount' unless amount.finite? && amount.positive?
+
+    with_lock do
+      raise ArgumentError, 'Purchase is cancelled' if status == 'cancelled'
+      raise ArgumentError, 'Purchase is already fully paid' if payment_status == 'paid'
+
+      due = outstanding_amount
+      raise ArgumentError, "Amount is more than the due amount (₹#{format('%.2f', due)})" if amount > due.round(2)
+
+      amount = due if amount == due.round(2) # settle sub-paisa leftovers
+      mode = mode.presence || payment_mode.presence || 'cash'
+      update!(payment_mode: mode) if payment_mode != mode
+      vendor_payments.create!(vendor: vendor, vendor_purchase: self, amount_paid: amount,
+                              payment_date: date || Date.current, payment_mode: PAYMENT_MODES.fetch(mode), notes: notes.presence)
+    end
+  end
+
   def debit_notes_total
     debit_notes.sum(:total_amount).to_f
   end

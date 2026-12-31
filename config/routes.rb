@@ -1108,6 +1108,7 @@ Rails.application.routes.draw do
         post 'vendor_purchases',                to: 'vendors#create_purchase'
         get  'vendor_purchases/:id',            to: 'vendors#purchase'
         post 'vendor_purchases/:id/mark_paid',  to: 'vendors#mark_purchase_paid'
+        post 'vendor_purchases/:id/partial_payment', to: 'vendors#partial_payment'
 
         get   'delivery/bookings',                     to: 'delivery#index'
         get   'delivery/bookings/:id',                 to: 'delivery#show'

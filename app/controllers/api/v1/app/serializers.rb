@@ -180,6 +180,10 @@ module Api::V1::App::Serializers
           quantity: i.quantity.to_f, purchase_price: money(i.purchase_price), selling_price: money(i.selling_price),
           line_total: money(i.quantity.to_f * i.purchase_price.to_f) }
       end
+      h[:payments] = vp.vendor_payments.sort_by { |p| [p.payment_date, p.id] }.reverse.map do |p|
+        { id: p.id, payment_number: p.payment_number, amount: money(p.amount_paid),
+          payment_date: p.payment_date&.iso8601, payment_mode: p.payment_mode.to_s.downcase, notes: p.notes }
+      end
     end
     h
   end
