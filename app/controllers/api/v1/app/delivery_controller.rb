@@ -146,11 +146,13 @@ class Api::V1::App::DeliveryController < Api::V1::App::BaseController
   end
 
   # POST /delivery/tasks/bulk_complete { "booking_ids": [101, 102], "notes": "" }
+  # POST /delivery/bulk_mark_done    { "delivery_ids": [101, 102] }  (old app path; same action)
+  # The delivery person always comes from the token, and the time is the server's.
   # Marks many of this person's open bookings delivered. Payment is not touched;
   # one failing booking does not stop the rest.
   def bulk_complete
-    ids = Array(params[:booking_ids]).map(&:to_i).select(&:positive?).uniq
-    return render_error('booking_ids is required', :unprocessable_entity) if ids.empty?
+    ids = Array(params[:booking_ids].presence || params[:delivery_ids]).map(&:to_i).select(&:positive?).uniq
+    return render_error('booking_ids (or delivery_ids) is required', :unprocessable_entity) if ids.empty?
 
     bookings = my_bookings.where(id: ids).index_by(&:id)
     completed = []

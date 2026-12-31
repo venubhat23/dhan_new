@@ -1119,6 +1119,7 @@ Rails.application.routes.draw do
         get   'delivery/tasks/today',                  to: 'delivery#tasks_today'
         get   'delivery/tasks/:id',                    to: 'delivery#task'
         post  'delivery/tasks/bulk_complete',          to: 'delivery#bulk_complete'
+        post  'delivery/bulk_mark_done',               to: 'delivery#bulk_complete'
         post  'delivery/tasks/:id/start',              to: 'delivery#start_task'
         post  'delivery/tasks/:id/complete',           to: 'delivery#complete_task'
       end
